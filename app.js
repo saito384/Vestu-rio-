@@ -266,8 +266,7 @@ function renderCobranca(){
       </div>
       <div class="btns">
         ${emAberto(p) ? `<button class="btn ok sm" data-a="receber">Receber</button><button class="btn bad sm" data-a="naopagou">Não pagou</button>` : ''}
-        ${p.lat!=null ? `<a class="btn sec sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}">Ir (Maps)</a>` : ''}
-        ${p.telefone ? `<a class="btn sec sm" target="_blank" rel="noopener" href="https://wa.me/55${esc(p.telefone.replace(/\D/g,'').replace(/^55/,''))}">WhatsApp</a>` : ''}
+        ${botoesContato(p)}
         <button class="btn sec sm" data-a="detalhe">Detalhes</button>
       </div></div>`;
   }).join('') : '<p class="empty">Nenhuma cliente nesse filtro.</p>';
@@ -291,7 +290,7 @@ function modalReceber(p){
     if (segunda) p.recebido2 = r2((p.recebido2||0)+v); else p.recebido = r2((p.recebido||0)+v);
     p.historico.push({data: hoje(), valor: v, tipo: segunda ? '2ª cobrança' : 'Cobrança'});
     p.status = falta(p) <= 0.009 ? (segunda ? 'Pago na 2ª cobrança' : 'Pago') : (segunda ? 'Não pagou' : 'Pagou parcial');
-    p.alterado = new Date().toISOString(); save(); fecharModal(); renderCobranca(); toast('Recebimento lançado!');
+    p.alterado = new Date().toISOString(); save(); fecharModal(); telaAtual==='mapa' ? renderMapa() : renderCobranca(); toast('Recebimento lançado!');
   };
 }
 function modalNaoPagou(p){
@@ -311,6 +310,7 @@ function modalDetalhe(p){
     <div class="tot big"><span>A receber (−30%)</span><span>${brl(p.aReceber)}</span></div>
     ${p.historico.length?'<h3>Histórico</h3>'+p.historico.map(h=>`<div class="tot"><span>${fmtData(h.data)} · ${esc(h.tipo)}</span><span>${h.valor?brl(h.valor):''}</span></div>`).join(''):''}
     ${p.obs?`<p>${esc(p.obs)}</p>`:''}
+    <div class="btns">${botoesContato(p)}</div>
     <label>Mudar status manualmente</label>
     <select id="mSt">${STATUS.map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}</select>
     <div class="btns"><button class="btn" id="mOk">Salvar</button><button class="btn sec" id="mX">Fechar</button><button class="btn bad sm" id="mDel">Excluir pedido</button></div>`);
@@ -323,6 +323,23 @@ function modalDetalhe(p){
   };
 }
 
+/* ---------- links de navegação / WhatsApp ---------- */
+function waLink(p){
+  let n = String(p.telefone||'').replace(/\D/g,'');
+  if (!n) return '';
+  if (!(n.startsWith('55') && n.length >= 12)) n = '55' + n;
+  const msg = emAberto(p)
+    ? `Olá, ${p.cliente.split(' ')[0]}! Aqui é ${D.cfg.vendedor || p.vendedor || ''}, da venda das roupas e enxoval. Estou passando para fazer a cobrança de ${brl(falta(p))}. Posso passar aí?`
+    : `Olá, ${p.cliente.split(' ')[0]}! Aqui é ${D.cfg.vendedor || p.vendedor || ''}, da venda das roupas e enxoval.`;
+  return `https://wa.me/${n}?text=${encodeURIComponent(msg)}`;
+}
+const mapsLink = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+const wazeLink = p => `https://waze.com/ul?ll=${p.lat},${p.lng}&navigate=yes`;
+function botoesContato(p){
+  return (p.lat!=null ? `<a class="btn sec sm" target="_blank" rel="noopener" href="${mapsLink(p)}">Google Maps</a><a class="btn sec sm" target="_blank" rel="noopener" href="${wazeLink(p)}">Waze</a>` : '<span class="mut">sem localização</span>')
+    + (p.telefone ? `<a class="btn sm" style="background:#25d366" target="_blank" rel="noopener" href="${esc(waLink(p))}">WhatsApp</a>` : '');
+}
+
 /* ---------- mapa ---------- */
 let map, camada;
 function corPedido(p){
@@ -331,6 +348,11 @@ function corPedido(p){
   if (p.status === 'Não pagou') return '#e07a2f';
   return vencAtual(p) < hoje() ? '#c0392b' : '#d9a400';
 }
+(() => { const st = document.createElement('style'); st.textContent = `
+.balao{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 9px));background:var(--c);color:#fff;font:600 13px/1.2 system-ui,sans-serif;padding:5px 9px;border-radius:12px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35);border:2px solid #fff}
+.balao::after{content:'';position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);border:7px solid transparent;border-top-color:var(--c);border-bottom:0}
+.leaflet-popup-content a.btn{color:#fff}.leaflet-popup-content a.btn.sec{color:#1c2423}.leaflet-popup-content{margin:12px 14px}
+.balao::before{content:'';position:absolute;left:50%;bottom:-12px;transform:translateX(-50%);border:8px solid transparent;border-top-color:#fff;border-bottom:0}`; document.head.appendChild(st); })();
 function renderMapa(){
   if (typeof L === 'undefined') { $('#map').innerHTML = '<p class="empty">O mapa precisa de internet na primeira vez que abre.</p>'; return; }
   if (!map) {
@@ -344,14 +366,17 @@ function renderMapa(){
   const B = base(), comGps = B.filter(p => p.lat != null);
   const pts = [];
   for (const p of comGps) {
-    const m = L.circleMarker([p.lat,p.lng], {radius:10, color:'#fff', weight:2, fillColor:corPedido(p), fillOpacity:.95}).addTo(camada);
+    const nomeCurto = p.cliente.split(/\s+/).slice(0,2).join(' ');
+    const ic = L.divIcon({className:'', iconSize:null, iconAnchor:[0,0],
+      html:`<div class="balao" style="--c:${corPedido(p)}">${esc(nomeCurto)}</div>`});
+    const m = L.marker([p.lat,p.lng], {icon:ic}).addTo(camada);
     const div = document.createElement('div');
-    div.innerHTML = `<b></b><br><span></span><br><a target="_blank" rel="noopener">Ir com Google Maps</a> · <a target="_blank" rel="noopener">Waze</a>`;
-    div.querySelector('b').textContent = p.cliente;
-    div.querySelector('span').textContent = `${p.status} · ${emAberto(p)?'falta '+brl(falta(p)):'recebido'} · cobrar ${fmtData(vencAtual(p))}`;
-    const [a1,a2] = div.querySelectorAll('a');
-    a1.href = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
-    a2.href = `https://waze.com/ul?ll=${p.lat},${p.lng}&navigate=yes`;
+    div.style.minWidth = '220px';
+    div.innerHTML = `<b style="font-size:15px">${esc(p.cliente)}</b><div class="mut">${esc([p.endereco,p.bairro].filter(Boolean).join(' · '))}</div>
+      <div style="margin:4px 0"><span class="pill p-${esc(p.status)}">${esc(p.status)}</span> ${emAberto(p)?'falta <b>'+brl(falta(p))+'</b>':''}</div>
+      <div class="mut">cobrar ${fmtData(vencAtual(p))} · ${esc(p.vendedor||'')}</div>
+      <div class="btns" style="margin-top:8px">${botoesContato(p)}${emAberto(p)?'<button class="btn ok sm" data-rec>Receber</button>':''}</div>`;
+    const br = div.querySelector('[data-rec]'); if (br) br.onclick = () => { map.closePopup(); modalReceber(p); };
     m.bindPopup(div); pts.push([p.lat,p.lng]);
   }
   if (pts.length) map.fitBounds(pts, {padding:[30,30], maxZoom:16});
