@@ -81,6 +81,23 @@ textarea{min-height:64px}
 #bar label{margin:0;color:#cfe3e0;font-size:12px}
 #bar select{margin-top:2px;padding:8px 10px;font-size:15px;background:#fff}
 .empty{text-align:center;color:var(--mut);padding:24px 10px}
+#cupom{display:none}
+#bSync.pend{background:#c0392b;color:#fff}
+@media print{
+  @page{size:58mm auto;margin:0}
+  html,body{background:#fff!important;width:58mm;margin:0;padding:0}
+  body>*:not(#cupom){display:none!important}
+  #cupom{display:block;width:54mm;margin:0 2mm;color:#000;font:11px/1.35 "Courier New",monospace}
+  #cupom .via{page-break-after:always;padding:2mm 0 6mm}
+  #cupom .via:last-child{page-break-after:auto}
+  #cupom h1{font-size:14px;text-align:center;margin:0 0 2px}
+  #cupom .c{text-align:center}
+  #cupom hr{border:0;border-top:1px dashed #000;margin:4px 0}
+  #cupom .l{display:flex;justify-content:space-between;gap:4px}
+  #cupom .b{font-weight:700}
+  #cupom .big{font-size:13px;font-weight:700}
+  #cupom .ass{margin-top:16mm;border-top:1px solid #000;text-align:center;padding-top:2px}
+}
 </style>
 </head>
 <body>
@@ -100,6 +117,8 @@ textarea{min-height:64px}
     <div class="btns"><button class="btn sec sm" id="bGps">Atualizar GPS</button></div>
     <label for="fCli">Nome da cliente *</label>
     <input id="fCli" autocomplete="off">
+    <label for="fCpf">CPF (opcional)</label>
+    <input id="fCpf" inputmode="numeric" autocomplete="off">
     <div class="row">
       <div><label for="fTel">Telefone / WhatsApp</label><input id="fTel" inputmode="tel"></div>
       <div><label for="fCid">Cidade</label><input id="fCid"></div>
@@ -199,6 +218,7 @@ textarea{min-height:64px}
 
 <div class="modal" id="modal"><div class="box" id="mbox"></div></div>
 <div class="toast" id="toast"></div>
+<div id="cupom"></div>
 <input type="file" id="fileIn" accept=".json,application/json" style="display:none">
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

@@ -1,4 +1,4 @@
-const V='rota-v2';
+const V='rota-v3';
 const CORE=['./','index.html','app.js','manifest.webmanifest','estoque.json','icon-192.png','icon-512.png',
 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.allSettled(CORE.map(u=>c.add(u)))).then(()=>self.skipWaiting()))});

@@ -24,12 +24,18 @@ function load(){
   if (!D) D = { cfg:{vendedor:'', rota:'Rota 1'}, catalogo:[], carga:{}, pedidos:[], gastos:[], ultimaSync:null };
   D.cfg ||= {vendedor:'',rota:'Rota 1'}; D.carga ||= {}; D.pedidos ||= []; D.gastos ||= []; D.catalogo ||= [];
   D.cfg.vendedores ||= ['Hugo','Fernando','Dennis'];
+  D.cfg.loja ||= 'Rota Vestuário';
+  D.seq ||= 0;
   if (D.cfg.vendedor && !D.cfg.vendedores.includes(D.cfg.vendedor)) D.cfg.vendedores.push(D.cfg.vendedor);
   D.semanas ||= [];
   if (!D.semanas.length) D.semanas.push({id:'s1', nome:'Semana 1', cobrar:'2027-03-08'});
   if (!D.semanas.find(s => s.id === D.cfg.semana)) D.cfg.semana = D.semanas[D.semanas.length-1].id;
 }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(e){ toast('Não consegui salvar no celular!'); } }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(e){ toast('Não consegui salvar no celular!'); } marcarPendentes(); }
+function pendentes(){ const u = D.ultimaSync || ''; return D.pedidos.filter(p => !p.teste && (p.alterado||'') > u).length + D.gastos.filter(g => !g.teste && (g.criado||'') > u).length; }
+function marcarPendentes(){ const b = document.getElementById('bSync'); if (!b) return; const n = pendentes(); b.textContent = n ? `Sincronizar (${n})` : 'Sincronizar'; b.classList.toggle('pend', n > 0); }
+// pede ao navegador para nunca apagar os dados do app sozinho
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 load();
 
 async function carregarCatalogoPadrao(){
@@ -180,7 +186,7 @@ $('#itens').addEventListener('change', e => {
   renderCarrinho();
 });
 function limparPedido(){
-  ['#fCli','#fTel','#fBai','#fEnd','#fRef','#fObs','#fEnt'].forEach(s => $(s).value='');
+  ['#fCli','#fCpf','#fTel','#fBai','#fEnd','#fRef','#fObs','#fEnt'].forEach(s => $(s).value='');
   carrinho = []; renderCarrinho();
   $('#fVenc').value = semAtual().cobrar || somaDias(hoje(), PRAZO);
   pegarGps();
@@ -196,7 +202,7 @@ $('#bSalvar').addEventListener('click', () => {
     const ent = r2(num($('#fEnt').value));
     const p = {
       id: uid(), criado: new Date().toISOString(), data: hoje(), rota: D.cfg.rota, vendedor: D.cfg.vendedor, semana: D.cfg.semana, semanaNome: semAtual().nome,
-      cliente: cli, telefone: $('#fTel').value.trim(), cidade: $('#fCid').value.trim(), bairro: $('#fBai').value.trim(),
+      numero: numeroPedido(), cliente: cli, cpf: $('#fCpf').value.trim(), telefone: $('#fTel').value.trim(), cidade: $('#fCid').value.trim(), bairro: $('#fBai').value.trim(),
       endereco: $('#fEnd').value.trim(), referencia: $('#fRef').value.trim(),
       lat: pos?.lat ?? null, lng: pos?.lng ?? null, precisaoGps: pos?.prec ?? null,
       itens: carrinho.map(i => ({...i})), totalTabela: tot, aReceber: r2(tot*(1-DESC)),
@@ -205,8 +211,11 @@ $('#bSalvar').addEventListener('click', () => {
       historico: ent ? [{data: hoje(), valor: ent, tipo: 'Entrada'}] : [], alterado: new Date().toISOString()
     };
     D.pedidos.push(p); save();
-    toast('Pedido salvo!');
     const cid = $('#fCid').value; limparPedido(); $('#fCid').value = cid;  // mantém a cidade
+    abrirModal(`<h3>Pedido ${esc(p.numero)} salvo!</h3><p class="mut">${esc(p.cliente)} · a receber ${brl(p.aReceber)} em ${fmtData(p.vencimento)}</p>
+      <div class="btns"><button class="btn acc full" id="mPr">Imprimir pedido para assinar</button><button class="btn sec full" id="mX">Fechar</button></div>`);
+    $('#mPr').onclick = () => imprimir(p);
+    $('#mX').onclick = fecharModal;
   };
   if (!pos) {
     abrirModal(`<h3>Salvar sem localização?</h3><p>O GPS ainda não pegou a posição. Sem ela a cliente não aparece no mapa.</p><div class="btns"><button class="btn sec" id="mT">Tentar GPS de novo</button><button class="btn acc" id="mS">Salvar assim mesmo</button></div>`);
@@ -310,11 +319,12 @@ function modalDetalhe(p){
     <div class="tot big"><span>A receber (−30%)</span><span>${brl(p.aReceber)}</span></div>
     ${p.historico.length?'<h3>Histórico</h3>'+p.historico.map(h=>`<div class="tot"><span>${fmtData(h.data)} · ${esc(h.tipo)}</span><span>${h.valor?brl(h.valor):''}</span></div>`).join(''):''}
     ${p.obs?`<p>${esc(p.obs)}</p>`:''}
-    <div class="btns">${botoesContato(p)}</div>
+    <div class="btns">${botoesContato(p)}<button class="btn acc sm" id="mPr">Imprimir pedido</button></div>
     <label>Mudar status manualmente</label>
     <select id="mSt">${STATUS.map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}</select>
     <div class="btns"><button class="btn" id="mOk">Salvar</button><button class="btn sec" id="mX">Fechar</button><button class="btn bad sm" id="mDel">Excluir pedido</button></div>`);
   $('#mX').onclick = fecharModal;
+  $('#mPr').onclick = () => imprimir(p);
   $('#mOk').onclick = () => { p.status = $('#mSt').value; p.alterado=new Date().toISOString(); save(); fecharModal(); renderCobranca(); };
   $('#mDel').onclick = () => {
     abrirModal(`<h3>Excluir o pedido de ${esc(p.cliente)}?</h3><p>Isso não pode ser desfeito. Se a cliente devolveu, use o status "Devolveu".</p><div class="btns"><button class="btn bad" id="mS">Excluir</button><button class="btn sec" id="mN">Cancelar</button></div>`);
@@ -435,6 +445,8 @@ $('#bCfg').addEventListener('click', () => {
   abrirModal(`<h3>Configurações</h3>
     <label>Rota atual (ex.: Rota 1 – Dourados)</label><input id="cR" value="${esc(D.cfg.rota)}">
     <p class="mut">Use o mesmo nome de rota da planilha. Ao começar uma rota nova, troque aqui.</p>
+    <label>Nome da loja no pedido impresso</label><input id="cLoja" value="${esc(D.cfg.loja)}">
+    <label>Telefone da loja no pedido (opcional)</label><input id="cFone" inputmode="tel" value="${esc(D.cfg.fone||'')}">
     <div class="btns"><button class="btn" id="cOk">Salvar</button></div>
     <h3>Semanas de cobrança</h3>
     ${D.semanas.map(s=>`<div class="item"><div><b>${esc(s.nome)}</b><div class="mut">cobrar em ${fmtData(s.cobrar)}</div></div><button class="btn sec sm" data-ed="${esc(s.id)}">Editar</button></div>`).join('')}
@@ -448,7 +460,7 @@ $('#bCfg').addEventListener('click', () => {
     <h3>Sincronização</h3>
     <p class="mut">Última: ${D.ultimaSync ? new Date(D.ultimaSync).toLocaleString('pt-BR') : 'nunca'}</p>
     <div class="btns"><button class="btn acc" id="cSync">Sincronizar agora</button></div>`);
-  $('#cOk').onclick = () => { D.cfg.rota = $('#cR').value.trim() || 'Rota 1'; save(); hdr(); fecharModal(); toast('Salvo'); renderTudo(); };
+  $('#cOk').onclick = () => { D.cfg.rota = $('#cR').value.trim() || 'Rota 1'; D.cfg.loja = $('#cLoja').value.trim() || 'Rota Vestuário'; D.cfg.fone = $('#cFone').value.trim(); save(); hdr(); fecharModal(); toast('Salvo'); renderTudo(); };
   $('#cImp').onclick = () => $('#fileIn').click();
   $('#cNovaSem').onclick = () => modalSemana();
   $('#cTeste').onclick = () => { criarTeste(); fecharModal(); irPara('cobranca'); };
@@ -491,11 +503,52 @@ async function sincronizar(){
   try {
     if (navigator.canShare && navigator.canShare({files:[file]})) {
       await navigator.share({files:[file], title:'Sincronização da rota', text:`Sincronização ${D.cfg.rota} – ${D.cfg.vendedor}`});
-      D.ultimaSync = agora.toISOString(); save(); toast('Arquivo enviado!'); return;
+      D.ultimaSync = new Date().toISOString(); save(); toast('Arquivo enviado!'); return;
     }
   } catch(err){ if (err.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
-  D.ultimaSync = agora.toISOString(); save(); toast('Arquivo salvo em Downloads. Mande pelo WhatsApp.');
+  D.ultimaSync = new Date().toISOString(); save(); toast('Arquivo salvo em Downloads. Mande pelo WhatsApp.');
+}
+
+/* ---------- pedido impresso (impressora térmica 58 mm) ---------- */
+function numeroPedido(){
+  D.seq = (D.seq||0) + 1;
+  const ini = (D.cfg.vendedor||'X').trim().charAt(0).toUpperCase();
+  return ini + '-' + String(D.seq).padStart(4,'0');
+}
+function viaHTML(p, via){
+  const L = (a,b,cls='') => `<div class="l ${cls}"><span>${a}</span><span>${b}</span></div>`;
+  const pago = (p.recebido||0)+(p.recebido2||0);
+  return `<div class="via">
+    <h1>${esc(D.cfg.loja||'Rota Vestuário')}</h1>
+    ${D.cfg.fone?`<div class="c">${esc(D.cfg.fone)}</div>`:''}
+    <div class="c b">PEDIDO ${esc(p.numero || p.id.slice(-6).toUpperCase())}</div>
+    <div class="c">${fmtData(p.data)} · ${esc(p.vendedor||'')}</div>
+    <hr>
+    <div class="b">${esc(p.cliente)}</div>
+    ${p.cpf?`<div>CPF: ${esc(p.cpf)}</div>`:''}
+    ${p.telefone?`<div>Tel: ${esc(p.telefone)}</div>`:''}
+    <div>${esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(', '))}</div>
+    ${p.referencia?`<div>Ref: ${esc(p.referencia)}</div>`:''}
+    <hr>
+    ${p.itens.map(i=>`<div>${i.qtd}x ${esc(i.nome)}</div>${L(`&nbsp;&nbsp;${i.qtd} x ${brl(i.preco)}`, brl(i.qtd*i.preco))}`).join('')}
+    <hr>
+    ${L('Total', brl(p.totalTabela))}
+    ${L('Desc. 30% no pgto', '-'+brl(r2(p.totalTabela-p.aReceber)))}
+    ${L('A PAGAR', brl(p.aReceber), 'big')}
+    ${pago?L('Já pago', brl(pago)):''}
+    ${pago?L('Falta', brl(falta(p)), 'b'):''}
+    <div class="c b" style="margin-top:4px">COBRANÇA: ${fmtData(vencAtual(p))}</div>
+    <hr>
+    <div style="font-size:10px">Recebi as mercadorias acima em perfeito estado e me comprometo a pagar ${brl(falta(p))} na data da cobrança. O desconto de 30% vale para pagamento na data combinada.</div>
+    ${via==='empresa'?`<div class="ass">Assinatura da cliente</div>`:`<div class="ass">Assinatura do vendedor</div>`}
+    <div class="c" style="margin-top:4px">— via ${via==='empresa'?'da loja':'da cliente'} —</div>
+  </div>`;
+}
+function imprimir(p){
+  $('#cupom').innerHTML = viaHTML(p,'empresa') + viaHTML(p,'cliente');
+  fecharModal();
+  setTimeout(() => window.print(), 150);
 }
 
 /* ---------- dados de teste ---------- */
@@ -525,7 +578,7 @@ function criarTeste(){
 function renderTudo(){ hdr(); renderCarrinho(); if (telaAtual!=='pedido') irPara(telaAtual); }
 $('#fVenc').value = semAtual().cobrar || somaDias(hoje(), PRAZO);
 $('#gData').value = hoje();
-renderTudo(); pegarGps(); carregarCatalogoPadrao();
+renderTudo(); marcarPendentes(); pegarGps(); carregarCatalogoPadrao();
 if (!D.cfg.vendedor) setTimeout(() => toast('Escolha o vendedor e a semana lá em cima.'), 600);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
