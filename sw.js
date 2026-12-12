@@ -1,4 +1,4 @@
-const V='rota-v1';
+const V='rota-v2';
 const CORE=['./','index.html','app.js','manifest.webmanifest','estoque.json','icon-192.png','icon-512.png',
 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.allSettled(CORE.map(u=>c.add(u)))).then(()=>self.skipWaiting()))});
@@ -10,5 +10,5 @@ self.addEventListener('fetch',e=>{
     e.respondWith(caches.open('tiles').then(c=>c.match(e.request).then(r=>r||fetch(e.request).then(n=>{c.put(e.request,n.clone());return n}).catch(()=>r))));return;
   }
   // app: rede primeiro (pega atualizações), cache se offline
-  e.respondWith(fetch(e.request).then(n=>{const cp=n.clone();caches.open(V).then(c=>c.put(e.request,cp));return n}).catch(()=>caches.match(e.request,{ignoreSearch:true})));
+  e.respondWith(fetch(e.request,u.origin===location.origin?{cache:'no-cache'}:{}).then(n=>{const cp=n.clone();caches.open(V).then(c=>c.put(e.request,cp));return n}).catch(()=>caches.match(e.request,{ignoreSearch:true})));
 });
