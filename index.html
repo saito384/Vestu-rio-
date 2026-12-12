@@ -88,26 +88,29 @@ textarea{min-height:64px}
 .pgL{display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px;align-items:center;margin-top:6px}
 .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:#e8e4da;color:var(--ink);margin-left:4px;vertical-align:middle}
 #bSync.pend{background:#c0392b;color:#fff}
+.cup{width:54mm;color:#000;background:#fff;font:11px/1.35 "Courier New",monospace}
+.cup .via{page-break-after:always;padding:2mm 0 6mm}
+.cup h1{font-size:14px;text-align:center;margin:0 0 2px}
+.cup hr{border:0;border-top:1px dashed #000;margin:4px 0}
+.cup .via:last-child{page-break-after:auto}
+.cup .c{text-align:center}
+.cup .l{display:flex;justify-content:space-between;gap:4px}
+.cup .b{font-weight:700}
+.cup .big{font-size:13px;font-weight:700}
+.cup .ass{margin-top:16mm;border-top:1px solid #000;text-align:center;padding-top:2px}
+.cup .t{text-align:center;font-weight:700;margin:3px 0}
+.cup .k{font-size:9px;text-transform:uppercase}
+.cup .g{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
+.cup .pr{display:grid;grid-template-columns:1fr auto;gap:0 4px}
+.cup .av{font-size:9.5px;text-align:center;white-space:pre-line}
 @media print{
   @page{size:58mm auto;margin:0}
   html,body{background:#fff!important;width:58mm;margin:0;padding:0}
   body>*:not(#cupom){display:none!important}
-  #cupom{display:block;width:54mm;margin:0 2mm;color:#000;font:11px/1.35 "Courier New",monospace}
-  #cupom .via{page-break-after:always;padding:2mm 0 6mm}
-  #cupom .via:last-child{page-break-after:auto}
-  #cupom h1{font-size:14px;text-align:center;margin:0 0 2px}
-  #cupom .c{text-align:center}
-  #cupom hr{border:0;border-top:1px dashed #000;margin:4px 0}
-  #cupom .l{display:flex;justify-content:space-between;gap:4px}
-  #cupom .b{font-weight:700}
-  #cupom .big{font-size:13px;font-weight:700}
-  #cupom .ass{margin-top:16mm;border-top:1px solid #000;text-align:center;padding-top:2px}
-  #cupom .t{text-align:center;font-weight:700;margin:3px 0}
-  #cupom .k{font-size:9px;text-transform:uppercase}
-  #cupom .g{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
-  #cupom .pr{display:grid;grid-template-columns:1fr auto;gap:0 4px}
-  #cupom .av{font-size:9.5px;text-align:center;white-space:pre-line}
+  #cupom{display:block;margin:0 2mm}
 }
+#pdfBox{position:fixed;left:-9999px;top:0;padding:0 2mm;background:#fff}
+#pdfBox .via{padding:3mm 0 4mm}
 </style>
 </head>
 <body>
@@ -232,7 +235,7 @@ textarea{min-height:64px}
 
 <div class="modal" id="modal"><div class="box" id="mbox"></div></div>
 <div class="toast" id="toast"></div>
-<div id="cupom"></div>
+<div id="cupom" class="cup"></div>
 <input type="file" id="fileIn" accept=".json,application/json" style="display:none">
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

@@ -216,8 +216,9 @@ $('#bSalvar').addEventListener('click', () => {
     D.pedidos.push(p); save();
     const cid = $('#fCid').value; limparPedido(); $('#fCid').value = cid;  // mantém a cidade
     abrirModal(`<h3>Pedido ${esc(p.numero)} salvo!</h3><p class="mut">${esc(p.cliente)} · a receber ${brl(p.aReceber)} em ${fmtData(p.vencimento)}</p>
-      <div class="btns"><button class="btn acc full" id="mPr">Imprimir pedido para assinar</button><button class="btn sec full" id="mX">Fechar</button></div>`);
+      <div class="btns"><button class="btn acc full" id="mPr">Imprimir pedido para assinar</button><button class="btn full" style="background:#25d366" id="mWa">Enviar PDF pelo WhatsApp</button><button class="btn sec full" id="mX">Fechar</button></div>`);
     $('#mPr').onclick = () => imprimir(p);
+    $('#mWa').onclick = () => enviarWhats(p);
     $('#mX').onclick = fecharModal;
   };
   if (!pos) {
@@ -325,7 +326,7 @@ function modalDetalhe(p){
     <div class="tot big"><span>A receber (−30%)</span><span>${brl(p.aReceber)}</span></div>
     ${p.historico.length?'<h3>Histórico</h3>'+p.historico.map(h=>`<div class="tot"><span>${fmtData(h.data)} · ${esc(h.tipo)}${h.forma?' · '+esc(h.forma):''}</span><span>${h.valor?brl(h.valor):''}</span></div>`).join(''):''}
     ${p.obs?`<p>${esc(p.obs)}</p>`:''}
-    <div class="btns">${botoesContato(p)}<button class="btn ok sm" id="mAc">Acerto / devolução</button><button class="btn acc sm" id="mPr">Imprimir pedido</button>${p.acerto?'<button class="btn acc sm" id="mPrA">Imprimir acerto</button>':''}</div>
+    <div class="btns">${botoesContato(p)}<button class="btn ok sm" id="mAc">Acerto / devolução</button><button class="btn acc sm" id="mPr">Imprimir pedido</button><button class="btn sm" style="background:#25d366" id="mWa">PDF do pedido no WhatsApp</button>${p.acerto?'<button class="btn acc sm" id="mPrA">Imprimir acerto</button><button class="btn sm" style="background:#25d366" id="mWaA">PDF do acerto no WhatsApp</button>':''}</div>
     <label>Mudar status manualmente</label>
     <select id="mSt">${STATUS.map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}</select>
     <div class="btns"><button class="btn" id="mOk">Salvar</button><button class="btn sec" id="mX">Fechar</button><button class="btn bad sm" id="mDel">Excluir pedido</button></div>`);
@@ -333,6 +334,8 @@ function modalDetalhe(p){
   $('#mPr').onclick = () => imprimir(p);
   $('#mAc').onclick = () => modalAcerto(p);
   if ($('#mPrA')) $('#mPrA').onclick = () => imprimir(p, 'acerto');
+  $('#mWa').onclick = () => enviarWhats(p);
+  if ($('#mWaA')) $('#mWaA').onclick = () => enviarWhats(p, 'acerto');
   $('#mOk').onclick = () => { p.status = $('#mSt').value; p.alterado=new Date().toISOString(); save(); fecharModal(); renderCobranca(); };
   $('#mDel').onclick = () => {
     abrirModal(`<h3>Excluir o pedido de ${esc(p.cliente)}?</h3><p>Isso não pode ser desfeito. Se a cliente devolveu, use o status "Devolveu".</p><div class="btns"><button class="btn bad" id="mS">Excluir</button><button class="btn sec" id="mN">Cancelar</button></div>`);
@@ -425,8 +428,9 @@ function modalAcerto(p){
     else if (p.status === 'Devolveu') p.status = 'Pendente';
     p.alterado = new Date().toISOString(); save();
     abrirModal(`<h3>Acerto salvo</h3><p class="mut">${esc(p.cliente)} · ${esc(p.status)}${falta(p)>0?` · falta ${brl(falta(p))}`:''}</p>
-      <div class="btns"><button class="btn acc full" id="mPr">Imprimir acerto para assinar</button><button class="btn sec full" id="mX">Fechar</button></div>`);
+      <div class="btns"><button class="btn acc full" id="mPr">Imprimir acerto para assinar</button><button class="btn full" style="background:#25d366" id="mWa">Enviar PDF pelo WhatsApp</button><button class="btn sec full" id="mX">Fechar</button></div>`);
     $('#mPr').onclick = () => imprimir(p, 'acerto');
+    $('#mWa').onclick = () => enviarWhats(p, 'acerto');
     $('#mX').onclick = fecharModal;
     telaAtual==='mapa' ? renderMapa() : renderCobranca();
   };
@@ -667,6 +671,43 @@ function viaHTML(p, via, modo){
     <div class="ass">${via==='empresa'?'Assinatura da cliente':'Assinatura do vendedor'}</div>
     <div class="c" style="margin-top:4px">— via ${via==='empresa'?'da loja':'da cliente'} —</div>
   </div>`;
+}
+function carregarJs(src){ return new Promise((ok,erro)=>{ if (document.querySelector(`script[src="${src}"]`)) return ok(); const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=erro; document.head.appendChild(s); }); }
+async function gerarPdf(p, modo){
+  await carregarJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  await carregarJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const box = document.createElement('div'); box.id='pdfBox'; box.className='cup';
+  box.innerHTML = viaHTML(p,'cliente',modo); document.body.appendChild(box);
+  try {
+    const cv = await html2canvas(box, {scale:3, backgroundColor:'#fff'});
+    const larg = 58, alt = larg * cv.height / cv.width;
+    const pdf = new jspdf.jsPDF({unit:'mm', format:[larg, alt]});
+    pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, larg, alt);
+    return pdf.output('blob');
+  } finally { box.remove(); }
+}
+async function enviarWhats(p, modo='pedido'){
+  fecharModal(); toast('Gerando o PDF…');
+  let blob;
+  try { blob = await gerarPdf(p, modo); } catch(e){ toast('Não consegui gerar o PDF (precisa de internet na primeira vez).'); return; }
+  const nPed = p.numero || p.id.slice(-6).toUpperCase();
+  const nome = `${modo==='acerto'?'Acerto':'Pedido'}_${nPed.replace(/\W/g,'')}_${p.cliente.split(' ')[0]}.pdf`;
+  const file = new File([blob], nome, {type:'application/pdf'});
+  const texto = modo==='acerto'
+    ? `Olá, ${p.cliente.split(' ')[0]}! Segue o comprovante do seu acerto (pedido ${nPed}). Obrigado!`
+    : `Olá, ${p.cliente.split(' ')[0]}! Segue o seu pedido ${nPed}. Retorno para o acerto em ${fmtData(vencAtual(p))}. Obrigado pela compra!`;
+  try {
+    if (navigator.canShare && navigator.canShare({files:[file]})) {
+      if (p.telefone) toast('No WhatsApp, escolha a conversa de ' + p.cliente.split(' ')[0] + (p.telefone?' ('+p.telefone+')':''));
+      await navigator.share({files:[file], text:texto});
+      return;
+    }
+  } catch(e){ if (e.name === 'AbortError') return; }
+  // sem compartilhamento de arquivo: baixa o PDF e abre a conversa da cliente
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+  const n = String(p.telefone||'').replace(/\D/g,'');
+  if (n) window.open(`https://wa.me/${n.startsWith('55')&&n.length>=12?n:'55'+n}?text=${encodeURIComponent(texto+' (PDF em anexo)')}`, '_blank');
+  toast('PDF salvo em Downloads: anexe na conversa.');
 }
 function imprimir(p, modo='pedido'){
   $('#cupom').innerHTML = viaHTML(p,'empresa',modo) + viaHTML(p,'cliente',modo);
