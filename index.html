@@ -82,6 +82,11 @@ textarea{min-height:64px}
 #bar select{margin-top:2px;padding:8px 10px;font-size:15px;background:#fff}
 .empty{text-align:center;color:var(--mut);padding:24px 10px}
 #cupom{display:none}
+.nomeLink{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
+.acI{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.acI .dv{font-size:12px;color:var(--mut);text-align:center}
+.pgL{display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px;align-items:center;margin-top:6px}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:#e8e4da;color:var(--ink);margin-left:4px;vertical-align:middle}
 #bSync.pend{background:#c0392b;color:#fff}
 @media print{
   @page{size:58mm auto;margin:0}
@@ -97,6 +102,11 @@ textarea{min-height:64px}
   #cupom .b{font-weight:700}
   #cupom .big{font-size:13px;font-weight:700}
   #cupom .ass{margin-top:16mm;border-top:1px solid #000;text-align:center;padding-top:2px}
+  #cupom .t{text-align:center;font-weight:700;margin:3px 0}
+  #cupom .k{font-size:9px;text-transform:uppercase}
+  #cupom .g{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
+  #cupom .pr{display:grid;grid-template-columns:1fr auto;gap:0 4px}
+  #cupom .av{font-size:9.5px;text-align:center;white-space:pre-line}
 }
 </style>
 </head>
@@ -117,8 +127,10 @@ textarea{min-height:64px}
     <div class="btns"><button class="btn sec sm" id="bGps">Atualizar GPS</button></div>
     <label for="fCli">Nome da cliente *</label>
     <input id="fCli" autocomplete="off">
-    <label for="fCpf">CPF (opcional)</label>
-    <input id="fCpf" inputmode="numeric" autocomplete="off">
+    <div class="row">
+      <div><label for="fCpf">CPF</label><input id="fCpf" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="fNasc">Data de nascimento</label><input id="fNasc" type="date"></div>
+    </div>
     <div class="row">
       <div><label for="fTel">Telefone / WhatsApp</label><input id="fTel" inputmode="tel"></div>
       <div><label for="fCid">Cidade</label><input id="fCid"></div>
@@ -142,6 +154,8 @@ textarea{min-height:64px}
       <div><label for="fVenc">Data da cobrança (da semana)</label><input id="fVenc" type="date"></div>
       <div><label for="fEnt">Entrada paga agora (R$)</label><input id="fEnt" inputmode="decimal" placeholder="0,00"></div>
     </div>
+    <label for="fTipo">Tipo do pedido</label>
+    <select id="fTipo"><option value="uso">Uso próprio – 30% de desconto no pagamento</option><option value="revenda">Revenda – cliente ganha 30% de comissão</option></select>
     <label for="fObs">Observações</label>
     <textarea id="fObs"></textarea>
     <div class="btns"><button class="btn acc full" id="bSalvar">Salvar pedido</button></div>

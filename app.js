@@ -4,6 +4,7 @@
 const KEY = 'rotaVestuario.v1';
 const DESC = 0.30;            // desconto no recebimento
 const PRAZO = 45;             // dias até a cobrança
+const FORMAS = ['Dinheiro','Pix','Cartão de débito','Cartão de crédito'];
 const STATUS = ['Pendente','Pago','Pagou parcial','Não pagou','Pago na 2ª cobrança','Perda','Devolveu'];
 
 const $ = s => document.querySelector(s);
@@ -25,6 +26,7 @@ function load(){
   D.cfg ||= {vendedor:'',rota:'Rota 1'}; D.carga ||= {}; D.pedidos ||= []; D.gastos ||= []; D.catalogo ||= [];
   D.cfg.vendedores ||= ['Hugo','Fernando','Dennis'];
   D.cfg.loja ||= 'Rota Vestuário';
+  D.cfg.avisos ??= 'Não trabalhamos com cheque, boleto ou conta para depósito.\nNão haverá segundo prazo.\nPagamento adiantado via Pix: enviar o comprovante para o telefone da loja.\nEm caso de viagem, deixe o dinheiro e os produtos com uma pessoa de confiança para o acerto na data combinada.';
   D.seq ||= 0;
   if (D.cfg.vendedor && !D.cfg.vendedores.includes(D.cfg.vendedor)) D.cfg.vendedores.push(D.cfg.vendedor);
   D.semanas ||= [];
@@ -128,7 +130,7 @@ $('#bGps').addEventListener('click', pegarGps);
 let carrinho = [];   // {codigo,nome,qtd,preco}
 function vendidoNaRota(cod){
   let q = 0;
-  for (const p of D.pedidos) if (p.rota === D.cfg.rota && p.status !== 'Devolveu') for (const i of p.itens) if (i.codigo === cod) q += i.qtd;
+  for (const p of D.pedidos) if (p.rota === D.cfg.rota && p.status !== 'Devolveu') for (const i of p.itens) if (i.codigo === cod) q += i.qtd - (i.dev||0);
   return q;
 }
 function disponivel(cod){
@@ -186,7 +188,7 @@ $('#itens').addEventListener('change', e => {
   renderCarrinho();
 });
 function limparPedido(){
-  ['#fCli','#fCpf','#fTel','#fBai','#fEnd','#fRef','#fObs','#fEnt'].forEach(s => $(s).value='');
+  ['#fCli','#fCpf','#fNasc','#fTel','#fBai','#fEnd','#fRef','#fObs','#fEnt'].forEach(s => $(s).value='');
   carrinho = []; renderCarrinho();
   $('#fVenc').value = semAtual().cobrar || somaDias(hoje(), PRAZO);
   pegarGps();
@@ -201,14 +203,15 @@ $('#bSalvar').addEventListener('click', () => {
     const tot = r2(carrinho.reduce((a,i)=>a+i.qtd*i.preco,0));
     const ent = r2(num($('#fEnt').value));
     const p = {
-      id: uid(), criado: new Date().toISOString(), data: hoje(), rota: D.cfg.rota, vendedor: D.cfg.vendedor, semana: D.cfg.semana, semanaNome: semAtual().nome,
-      numero: numeroPedido(), cliente: cli, cpf: $('#fCpf').value.trim(), telefone: $('#fTel').value.trim(), cidade: $('#fCid').value.trim(), bairro: $('#fBai').value.trim(),
+      id: uid(), criado: new Date().toISOString(), hora: new Date().toTimeString().slice(0,5), data: hoje(), rota: D.cfg.rota, vendedor: D.cfg.vendedor, semana: D.cfg.semana, semanaNome: semAtual().nome,
+      numero: numeroPedido(), cliente: cli, cpf: $('#fCpf').value.trim(), nascimento: $('#fNasc').value, telefone: $('#fTel').value.trim(), cidade: $('#fCid').value.trim(), bairro: $('#fBai').value.trim(),
       endereco: $('#fEnd').value.trim(), referencia: $('#fRef').value.trim(),
       lat: pos?.lat ?? null, lng: pos?.lng ?? null, precisaoGps: pos?.prec ?? null,
       itens: carrinho.map(i => ({...i})), totalTabela: tot, aReceber: r2(tot*(1-DESC)),
       entrada: ent, vencimento: $('#fVenc').value || semAtual().cobrar,
+      tipo: $('#fTipo').value || 'uso',
       status: 'Pendente', recebido: ent, venc2: '', recebido2: 0, obs: $('#fObs').value.trim(),
-      historico: ent ? [{data: hoje(), valor: ent, tipo: 'Entrada'}] : [], alterado: new Date().toISOString()
+      historico: ent ? [{data: hoje(), valor: ent, tipo: 'Entrada', forma: 'Dinheiro'}] : [], alterado: new Date().toISOString()
     };
     D.pedidos.push(p); save();
     const cid = $('#fCid').value; limparPedido(); $('#fCid').value = cid;  // mantém a cidade
@@ -266,7 +269,7 @@ function renderCobranca(){
     const v = vencAtual(p), cls = emAberto(p) ? (v < h ? 'late' : v === h ? 'today' : '') : '';
     return `<div class="card cli ${cls}" data-id="${p.id}">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:start">
-        <div><h4>${esc(p.cliente)}</h4><div class="mut">${esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(' · ') || 'sem endereço')}</div><div class="mut">${esc(p.vendedor||'')}${p.semana?' · '+esc(nomeSem(p.semana)||p.semanaNome||''):''}</div></div>
+        <div><h4><span class="nomeLink" data-a="acerto">${esc(p.cliente)}</span>${p.tipo==='revenda'?'<span class="tag">Revenda</span>':''}</h4><div class="mut">${esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(' · ') || 'sem endereço')}</div><div class="mut">${esc(p.vendedor||'')}${p.semana?' · '+esc(nomeSem(p.semana)||p.semanaNome||''):''}</div></div>
         <span class="pill p-${esc(p.status)}">${esc(p.status)}</span>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:8px;align-items:end">
@@ -281,8 +284,9 @@ function renderCobranca(){
   }).join('') : '<p class="empty">Nenhuma cliente nesse filtro.</p>';
 }
 $('#cLista').addEventListener('click', e => {
-  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const b = e.target.closest('[data-a]'); if (!b) return;
   const p = D.pedidos.find(x => x.id === b.closest('[data-id]').dataset.id); if (!p) return;
+  if (b.dataset.a === 'acerto') modalAcerto(p);
   if (b.dataset.a === 'receber') modalReceber(p);
   if (b.dataset.a === 'naopagou') modalNaoPagou(p);
   if (b.dataset.a === 'detalhe') modalDetalhe(p);
@@ -291,13 +295,15 @@ function modalReceber(p){
   abrirModal(`<h3>Receber de ${esc(p.cliente)}</h3>
     <p class="mut">Total com desconto ${brl(p.aReceber)} · já pago ${brl((p.recebido||0)+(p.recebido2||0))}</p>
     <label>Valor recebido agora (R$)</label><input id="mV" inputmode="decimal" value="${String(falta(p).toFixed(2)).replace('.',',')}">
+    <label>Forma de pagamento</label><select id="mF">${FORMAS.map(f=>`<option>${f}</option>`).join('')}</select>
+    <p class="mut">Vai devolver peças? Toque no nome da cliente para fazer o acerto completo.</p>
     <div class="btns"><button class="btn ok" id="mOk">Confirmar</button><button class="btn sec" id="mX">Cancelar</button></div>`);
   $('#mX').onclick = fecharModal;
   $('#mOk').onclick = () => {
     const v = r2(num($('#mV').value)); if (v <= 0) { toast('Valor inválido'); return; }
     const segunda = p.status === 'Não pagou';
     if (segunda) p.recebido2 = r2((p.recebido2||0)+v); else p.recebido = r2((p.recebido||0)+v);
-    p.historico.push({data: hoje(), valor: v, tipo: segunda ? '2ª cobrança' : 'Cobrança'});
+    p.historico.push({data: hoje(), valor: v, tipo: segunda ? '2ª cobrança' : 'Cobrança', forma: $('#mF').value});
     p.status = falta(p) <= 0.009 ? (segunda ? 'Pago na 2ª cobrança' : 'Pago') : (segunda ? 'Não pagou' : 'Pagou parcial');
     p.alterado = new Date().toISOString(); save(); fecharModal(); telaAtual==='mapa' ? renderMapa() : renderCobranca(); toast('Recebimento lançado!');
   };
@@ -315,22 +321,116 @@ function modalDetalhe(p){
   abrirModal(`<h3>${esc(p.cliente)}</h3>
     <p class="mut">${esc(p.telefone||'sem telefone')}<br>${esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(', '))}${p.referencia?'<br>Ref.: '+esc(p.referencia):''}</p>
     <p class="mut">Venda em ${fmtData(p.data)} · ${esc(p.rota)} · ${esc(p.vendedor)}</p>
-    ${p.itens.map(i=>`<div class="tot"><span>${i.qtd}× ${esc(i.nome)}</span><span>${brl(i.qtd*i.preco)}</span></div>`).join('')}
+    ${p.itens.map(i=>`<div class="tot"><span>${i.qtd}× ${esc(i.nome)}${i.dev?` <span class="tag">devolveu ${i.dev}</span>`:''}</span><span>${brl((i.qtd-(i.dev||0))*i.preco)}</span></div>`).join('')}
     <div class="tot big"><span>A receber (−30%)</span><span>${brl(p.aReceber)}</span></div>
-    ${p.historico.length?'<h3>Histórico</h3>'+p.historico.map(h=>`<div class="tot"><span>${fmtData(h.data)} · ${esc(h.tipo)}</span><span>${h.valor?brl(h.valor):''}</span></div>`).join(''):''}
+    ${p.historico.length?'<h3>Histórico</h3>'+p.historico.map(h=>`<div class="tot"><span>${fmtData(h.data)} · ${esc(h.tipo)}${h.forma?' · '+esc(h.forma):''}</span><span>${h.valor?brl(h.valor):''}</span></div>`).join(''):''}
     ${p.obs?`<p>${esc(p.obs)}</p>`:''}
-    <div class="btns">${botoesContato(p)}<button class="btn acc sm" id="mPr">Imprimir pedido</button></div>
+    <div class="btns">${botoesContato(p)}<button class="btn ok sm" id="mAc">Acerto / devolução</button><button class="btn acc sm" id="mPr">Imprimir pedido</button>${p.acerto?'<button class="btn acc sm" id="mPrA">Imprimir acerto</button>':''}</div>
     <label>Mudar status manualmente</label>
     <select id="mSt">${STATUS.map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}</select>
     <div class="btns"><button class="btn" id="mOk">Salvar</button><button class="btn sec" id="mX">Fechar</button><button class="btn bad sm" id="mDel">Excluir pedido</button></div>`);
   $('#mX').onclick = fecharModal;
   $('#mPr').onclick = () => imprimir(p);
+  $('#mAc').onclick = () => modalAcerto(p);
+  if ($('#mPrA')) $('#mPrA').onclick = () => imprimir(p, 'acerto');
   $('#mOk').onclick = () => { p.status = $('#mSt').value; p.alterado=new Date().toISOString(); save(); fecharModal(); renderCobranca(); };
   $('#mDel').onclick = () => {
     abrirModal(`<h3>Excluir o pedido de ${esc(p.cliente)}?</h3><p>Isso não pode ser desfeito. Se a cliente devolveu, use o status "Devolveu".</p><div class="btns"><button class="btn bad" id="mS">Excluir</button><button class="btn sec" id="mN">Cancelar</button></div>`);
     $('#mN').onclick = fecharModal;
     $('#mS').onclick = () => { D.pedidos = D.pedidos.filter(x=>x.id!==p.id); (D.excluidos ||= []).push(p.id); save(); fecharModal(); renderCobranca(); toast('Pedido excluído'); };
   };
+}
+
+/* ---------- acerto do pedido: devolução de peças + pagamento ---------- */
+function modalAcerto(p){
+  const it = p.itens.map(i => ({...i, dev: i.dev||0}));
+  let tipo = p.tipo || 'uso', valorEditado = false;
+  const pg = [{forma:'Dinheiro', valor:0}];
+  const pagoAntes = (p.recebido||0) + (p.recebido2||0);
+  abrirModal(`<h3>Acerto · ${esc(p.cliente)}</h3>
+    <p class="mut">Pedido ${esc(p.numero||'')} · ${fmtData(p.data)} · ${esc(p.vendedor||'')}</p>
+    <label>Tipo do pedido</label>
+    <select id="aTipo"><option value="uso" ${tipo==='uso'?'selected':''}>Uso próprio – 30% de desconto</option><option value="revenda" ${tipo==='revenda'?'selected':''}>Revenda – 30% de comissão</option></select>
+    <h3>Peças devolvidas</h3>
+    <div id="aItens"></div>
+    <div class="btns"><button class="btn sec sm" id="aNada">Não devolveu nada</button><button class="btn sec sm" id="aTudo">Devolveu tudo</button></div>
+    <div id="aRes" style="margin-top:10px"></div>
+    <h3>Pagamento</h3>
+    <div id="aPg"></div>
+    <div class="btns"><button class="btn sec sm" id="aMais">+ Outra forma de pagamento</button></div>
+    <div id="aSaldo" class="tot" style="margin-top:6px"></div>
+    <div class="btns"><button class="btn ok" id="aOk">Confirmar acerto</button><button class="btn sec" id="aX">Cancelar</button></div>`);
+  const conta = () => {
+    const vend = r2(it.reduce((s,i)=>s+(i.qtd-i.dev)*i.preco,0));
+    const pagar = r2(vend*(1-DESC));
+    const falt = r2(Math.max(0, pagar - pagoAntes));
+    return {vend, pagar, falt, devolvidas: it.reduce((s,i)=>s+i.dev,0), ficou: it.reduce((s,i)=>s+i.qtd-i.dev,0)};
+  };
+  const draw = () => {
+    $('#aItens').innerHTML = it.map((i,k)=>`<div class="acI"><div><b>${esc(i.nome)}</b><div class="mut">levou ${i.qtd} · ${brl(i.preco)} cada · ficou ${i.qtd-i.dev}</div></div>
+      <div><div class="qty"><button data-dm="${k}">−</button><input data-dq="${k}" value="${i.dev}" inputmode="numeric"><button data-dp="${k}">+</button></div><div class="dv">devolveu</div></div></div>`).join('');
+    const c = conta();
+    $('#aRes').innerHTML = `<div class="tot"><span>Ficou com ${c.ficou} peça(s) · valor cheio</span><b>${brl(c.vend)}</b></div>
+      <div class="tot"><span>${tipo==='revenda'?'Comissão dela (30%)':'Desconto (30%)'}</span><span>−${brl(r2(c.vend-c.pagar))}</span></div>
+      <div class="tot big"><span>Total a pagar</span><span>${brl(c.pagar)}</span></div>
+      ${pagoAntes?`<div class="tot"><span>Já pago antes</span><span>${brl(pagoAntes)}</span></div>`:''}
+      <div class="tot big"><span>Falta</span><span>${brl(c.falt)}</span></div>
+      ${pagoAntes>c.pagar?`<p class="mut" style="color:var(--bad)">Ela já pagou ${brl(r2(pagoAntes-c.pagar))} a mais: devolver em dinheiro.</p>`:''}`;
+    if (!valorEditado) { pg.splice(1); pg[0].valor = c.falt; }
+    drawPg();
+  };
+  $('#aItens').addEventListener('click', e => {
+    const t = e.target;
+    if (t.dataset.dm!=null){ const i=it[+t.dataset.dm]; i.dev=Math.max(0,i.dev-1); draw(); }
+    if (t.dataset.dp!=null){ const i=it[+t.dataset.dp]; i.dev=Math.min(i.qtd,i.dev+1); draw(); }
+  });
+  $('#aItens').addEventListener('change', e => { if (e.target.dataset.dq==null) return; const i=it[+e.target.dataset.dq]; i.dev=Math.min(i.qtd,Math.max(0,parseInt(e.target.value)||0)); draw(); });
+  $('#aTipo').onchange = e => { tipo = e.target.value; draw(); };
+  const totPg = () => r2(pg.reduce((s,x)=>s+(x.valor||0),0));
+  const drawPg = () => {
+    $('#aPg').innerHTML = pg.map((x,k)=>`<div class="pgL"><select data-pf="${k}">${FORMAS.map(f=>`<option ${f===x.forma?'selected':''}>${f}</option>`).join('')}</select>
+      <input data-pv="${k}" inputmode="decimal" value="${String((x.valor||0).toFixed(2)).replace('.',',')}">${k?`<button class="btn sec sm" data-px="${k}">✕</button>`:'<span></span>'}</div>`).join('');
+    const c = conta(), rest = r2(c.falt - totPg());
+    $('#aSaldo').innerHTML = rest > 0.009 ? `<span>Fica faltando</span><b style="color:var(--bad)">${brl(rest)}</b>` : rest < -0.009 ? `<span>Troco</span><b>${brl(-rest)}</b>` : `<span>Pagamento</span><b style="color:var(--ok)">quitado</b>`;
+  };
+  $('#aPg').addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.pf!=null) pg[+t.dataset.pf].forma = t.value;
+    if (t.dataset.pv!=null) { pg[+t.dataset.pv].valor = r2(num(t.value)); valorEditado = true; }
+    drawPg();
+  });
+  $('#aPg').addEventListener('click', e => { if (e.target.dataset.px!=null){ pg.splice(+e.target.dataset.px,1); valorEditado = true; drawPg(); } });
+  $('#aMais').onclick = () => { const c = conta(); pg.push({forma:'Pix', valor: Math.max(0, r2(c.falt - totPg()))}); valorEditado = true; drawPg(); };
+  $('#aNada').onclick = () => { it.forEach(i=>i.dev=0); draw(); };
+  $('#aTudo').onclick = () => { it.forEach(i=>i.dev=i.qtd); draw(); };
+  $('#aX').onclick = fecharModal;
+  $('#aOk').onclick = () => {
+    document.querySelectorAll('[data-pv]').forEach(el => { pg[+el.dataset.pv].valor = r2(num(el.value)); });
+    const c = conta(), troco = Math.max(0, r2(totPg() - c.falt)), v = r2(totPg() - troco);
+    const devAntes = p.itens.reduce((s,i)=>s+(i.dev||0),0);
+    p.totalLevado ??= p.totalTabela;
+    p.itens = it; p.tipo = tipo; p.totalTabela = c.vend; p.aReceber = c.pagar;
+    if (c.devolvidas !== devAntes) p.historico.push({data:hoje(), valor:0, tipo:`Devolução: ${c.devolvidas} peça(s) · ficou ${c.ficou}`});
+    const segunda = p.status === 'Não pagou';
+    if (v > 0) {
+      if (segunda) p.recebido2 = r2((p.recebido2||0)+v); else p.recebido = r2((p.recebido||0)+v);
+      let resto = v;
+      for (const x of pg) { const val = r2(Math.min(x.valor||0, resto)); if (val <= 0) continue; resto = r2(resto - val);
+        p.historico.push({data:hoje(), valor:val, tipo: segunda ? 'Acerto (2ª cobrança)' : 'Acerto', forma:x.forma}); }
+    }
+    p.acerto = {data: hoje(), hora: new Date().toTimeString().slice(0,5), troco};
+    if (c.ficou === 0 && pagoAntes + v <= 0.009) p.status = 'Devolveu';
+    else if (falta(p) <= 0.009) p.status = segunda ? 'Pago na 2ª cobrança' : 'Pago';
+    else if (v > 0 && !segunda) p.status = 'Pagou parcial';
+    else if (p.status === 'Devolveu') p.status = 'Pendente';
+    p.alterado = new Date().toISOString(); save();
+    abrirModal(`<h3>Acerto salvo</h3><p class="mut">${esc(p.cliente)} · ${esc(p.status)}${falta(p)>0?` · falta ${brl(falta(p))}`:''}</p>
+      <div class="btns"><button class="btn acc full" id="mPr">Imprimir acerto para assinar</button><button class="btn sec full" id="mX">Fechar</button></div>`);
+    $('#mPr').onclick = () => imprimir(p, 'acerto');
+    $('#mX').onclick = fecharModal;
+    telaAtual==='mapa' ? renderMapa() : renderCobranca();
+  };
+  draw();
 }
 
 /* ---------- links de navegação / WhatsApp ---------- */
@@ -382,11 +482,12 @@ function renderMapa(){
     const m = L.marker([p.lat,p.lng], {icon:ic}).addTo(camada);
     const div = document.createElement('div');
     div.style.minWidth = '220px';
-    div.innerHTML = `<b style="font-size:15px">${esc(p.cliente)}</b><div class="mut">${esc([p.endereco,p.bairro].filter(Boolean).join(' · '))}</div>
+    div.innerHTML = `<b style="font-size:15px" class="nomeLink" data-ac>${esc(p.cliente)}</b>${p.tipo==='revenda'?'<span class="tag">Revenda</span>':''}<div class="mut">${esc([p.endereco,p.bairro].filter(Boolean).join(' · '))}</div>
       <div style="margin:4px 0"><span class="pill p-${esc(p.status)}">${esc(p.status)}</span> ${emAberto(p)?'falta <b>'+brl(falta(p))+'</b>':''}</div>
       <div class="mut">cobrar ${fmtData(vencAtual(p))} · ${esc(p.vendedor||'')}</div>
       <div class="btns" style="margin-top:8px">${botoesContato(p)}${emAberto(p)?'<button class="btn ok sm" data-rec>Receber</button>':''}</div>`;
     const br = div.querySelector('[data-rec]'); if (br) br.onclick = () => { map.closePopup(); modalReceber(p); };
+    div.querySelector('[data-ac]').onclick = () => { map.closePopup(); modalAcerto(p); };
     m.bindPopup(div); pts.push([p.lat,p.lng]);
   }
   if (pts.length) map.fitBounds(pts, {padding:[30,30], maxZoom:16});
@@ -447,6 +548,7 @@ $('#bCfg').addEventListener('click', () => {
     <p class="mut">Use o mesmo nome de rota da planilha. Ao começar uma rota nova, troque aqui.</p>
     <label>Nome da loja no pedido impresso</label><input id="cLoja" value="${esc(D.cfg.loja)}">
     <label>Telefone da loja no pedido (opcional)</label><input id="cFone" inputmode="tel" value="${esc(D.cfg.fone||'')}">
+    <label>Avisos no rodapé do pedido</label><textarea id="cAv" style="min-height:110px">${esc(D.cfg.avisos||'')}</textarea>
     <div class="btns"><button class="btn" id="cOk">Salvar</button></div>
     <h3>Semanas de cobrança</h3>
     ${D.semanas.map(s=>`<div class="item"><div><b>${esc(s.nome)}</b><div class="mut">cobrar em ${fmtData(s.cobrar)}</div></div><button class="btn sec sm" data-ed="${esc(s.id)}">Editar</button></div>`).join('')}
@@ -460,7 +562,7 @@ $('#bCfg').addEventListener('click', () => {
     <h3>Sincronização</h3>
     <p class="mut">Última: ${D.ultimaSync ? new Date(D.ultimaSync).toLocaleString('pt-BR') : 'nunca'}</p>
     <div class="btns"><button class="btn acc" id="cSync">Sincronizar agora</button></div>`);
-  $('#cOk').onclick = () => { D.cfg.rota = $('#cR').value.trim() || 'Rota 1'; D.cfg.loja = $('#cLoja').value.trim() || 'Rota Vestuário'; D.cfg.fone = $('#cFone').value.trim(); save(); hdr(); fecharModal(); toast('Salvo'); renderTudo(); };
+  $('#cOk').onclick = () => { D.cfg.rota = $('#cR').value.trim() || 'Rota 1'; D.cfg.loja = $('#cLoja').value.trim() || 'Rota Vestuário'; D.cfg.fone = $('#cFone').value.trim(); D.cfg.avisos = $('#cAv').value.trim(); save(); hdr(); fecharModal(); toast('Salvo'); renderTudo(); };
   $('#cImp').onclick = () => $('#fileIn').click();
   $('#cNovaSem').onclick = () => modalSemana();
   $('#cTeste').onclick = () => { criarTeste(); fecharModal(); irPara('cobranca'); };
@@ -516,37 +618,58 @@ function numeroPedido(){
   const ini = (D.cfg.vendedor||'X').trim().charAt(0).toUpperCase();
   return ini + '-' + String(D.seq).padStart(4,'0');
 }
-function viaHTML(p, via){
+function semanaAno(iso){
+  const [y,m,d] = iso.split('-').map(Number), t = new Date(Date.UTC(y,m-1,d)), dia = t.getUTCDay()||7;
+  t.setUTCDate(t.getUTCDate()+4-dia); const ini = new Date(Date.UTC(t.getUTCFullYear(),0,1));
+  return `${Math.ceil(((t-ini)/864e5+1)/7)} / ${t.getUTCFullYear()}`;
+}
+function viaHTML(p, via, modo){
   const L = (a,b,cls='') => `<div class="l ${cls}"><span>${a}</span><span>${b}</span></div>`;
+  const K = (k,v) => `<div><div class="k">${k}</div><div>${v}</div></div>`;
+  const lin = (lst, q) => lst.map(i=>`<div class="b">${esc(i.nome)}</div>${L(`&nbsp;&nbsp;${q(i)} x ${brl(i.preco)}`, brl(q(i)*i.preco))}`).join('');
+  const nPecas = f => p.itens.reduce((s,i)=>s+f(i),0);
+  const rev = p.tipo === 'revenda';
+  const acerto = modo === 'acerto';
+  const bruto = r2(p.itens.reduce((s,i)=>s+(i.qtd-(i.dev||0))*i.preco,0));
+  const levou = r2(p.itens.reduce((s,i)=>s+i.qtd*i.preco,0));
+  const pagos = p.historico.filter(h=>h.valor>0);
   const pago = (p.recebido||0)+(p.recebido2||0);
   return `<div class="via">
     <h1>${esc(D.cfg.loja||'Rota Vestuário')}</h1>
-    ${D.cfg.fone?`<div class="c">${esc(D.cfg.fone)}</div>`:''}
-    <div class="c b">PEDIDO ${esc(p.numero || p.id.slice(-6).toUpperCase())}</div>
-    <div class="c">${fmtData(p.data)} · ${esc(p.vendedor||'')}</div>
+    <div class="t">${acerto?'ACERTO':'PEDIDO'} Nº ${esc(p.numero || p.id.slice(-6).toUpperCase())}</div>
     <hr>
-    <div class="b">${esc(p.cliente)}</div>
-    ${p.cpf?`<div>CPF: ${esc(p.cpf)}</div>`:''}
-    ${p.telefone?`<div>Tel: ${esc(p.telefone)}</div>`:''}
-    <div>${esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(', '))}</div>
-    ${p.referencia?`<div>Ref: ${esc(p.referencia)}</div>`:''}
+    ${K('Cliente', `<b>${esc(p.cliente)}</b>`)}
+    <div class="g">${K('CPF', esc(p.cpf||'—'))}${K('Nascimento', p.nascimento?fmtData(p.nascimento):'—')}</div>
+    ${K('Endereço', esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(' - ')||'—') + (p.referencia?`<br>Ref: ${esc(p.referencia)}`:''))}
+    ${p.telefone?K('Contato', 'WhatsApp: '+esc(p.telefone)):''}
+    <div class="g">${K('Semana', esc(nomeSem(p.semana)||p.semanaNome||semanaAno(p.data)))}${K('Tipo', (acerto?'ACERTO':'ABERTURA') + (rev?' · REVENDA':''))}</div>
+    ${K('Vendedor', esc([p.rota,p.vendedor].filter(Boolean).join(' - ')))}
+    <div class="g">${K('Data pedido', fmtData(p.data)+(p.hora?' '+p.hora:''))}${K(acerto?'Data acerto':'Data retorno', acerto?fmtData(p.acerto?.data||hoje())+(p.acerto?.hora?' '+p.acerto.hora:''):fmtData(vencAtual(p)))}</div>
     <hr>
-    ${p.itens.map(i=>`<div>${i.qtd}x ${esc(i.nome)}</div>${L(`&nbsp;&nbsp;${i.qtd} x ${brl(i.preco)}`, brl(i.qtd*i.preco))}`).join('')}
+    ${acerto ? `
+      <div class="t">*** LEVOU ***</div>${lin(p.itens, i=>i.qtd)}${L(`Total levado (${nPecas(i=>i.qtd)} itens)`, brl(levou))}
+      ${p.itens.some(i=>i.dev)?`<hr><div class="t">*** DEVOLVIDOS ***</div>${lin(p.itens.filter(i=>i.dev), i=>i.dev)}${L(`Devolvido (${nPecas(i=>i.dev||0)} itens)`, '-'+brl(r2(levou-bruto)))}`:''}
+      <hr><div class="t">*** VENDIDOS ***</div>${lin(p.itens.filter(i=>i.qtd-(i.dev||0)>0), i=>i.qtd-(i.dev||0))}`
+    : `<div class="t">*** ${rev?'DEIXADOS PARA REVENDA':'VENDIDOS'} ***</div>${lin(p.itens, i=>i.qtd)}`}
     <hr>
-    ${L('Total', brl(p.totalTabela))}
-    ${L('Desc. 30% no pgto', '-'+brl(r2(p.totalTabela-p.aReceber)))}
-    ${L('A PAGAR', brl(p.aReceber), 'big')}
-    ${pago?L('Já pago', brl(pago)):''}
-    ${pago?L('Falta', brl(falta(p)), 'b'):''}
-    <div class="c b" style="margin-top:4px">COBRANÇA: ${fmtData(vencAtual(p))}</div>
+    <div class="t">*** TOTAIS ***</div>
+    ${L(`${acerto||!rev?'Bruto vendido':'Valor de revenda'} (${nPecas(i=>i.qtd-(i.dev||0))} itens)`, brl(bruto))}
+    ${L(rev?'Comissão (30%)':'Desconto (30%)', '-'+brl(r2(bruto-p.aReceber)))}
+    ${L(acerto?'Valor a pagar':'Líquido a pagar', brl(p.aReceber), 'big')}
+    ${acerto || pago ? `<hr><div class="t">*** PAGAMENTO ***</div>
+      ${pagos.length ? pagos.map(h=>L(`${fmtData(h.data)} ${esc(h.forma||'')}`, brl(h.valor))).join('') : '<div class="c">nenhum pagamento</div>'}
+      ${p.acerto?.troco?L('Troco', brl(p.acerto.troco)):''}
+      ${L('Saldo devedor', brl(falta(p)), 'b')}` : ''}
     <hr>
-    <div style="font-size:10px">Recebi as mercadorias acima em perfeito estado e me comprometo a pagar ${brl(falta(p))} na data da cobrança. O desconto de 30% vale para pagamento na data combinada.</div>
-    ${via==='empresa'?`<div class="ass">Assinatura da cliente</div>`:`<div class="ass">Assinatura do vendedor</div>`}
+    ${acerto ? `<div class="av">${falta(p)<=0.009?'Acerto quitado. Nada mais a pagar neste pedido.':`Fica pendente ${brl(falta(p))} para ${fmtData(vencAtual(p))}.`}</div>`
+      : `<div class="av">Recebi as mercadorias acima e me comprometo a ${rev?'acertar as vendidas e devolver as não vendidas':'pagar '+brl(falta(p))} na data de retorno.</div>`}
+    ${D.cfg.avisos?`<hr><div class="av">${esc(D.cfg.avisos)}${D.cfg.fone?'\nTelefone '+esc(D.cfg.fone):''}</div>`:''}
+    <div class="ass">${via==='empresa'?'Assinatura da cliente':'Assinatura do vendedor'}</div>
     <div class="c" style="margin-top:4px">— via ${via==='empresa'?'da loja':'da cliente'} —</div>
   </div>`;
 }
-function imprimir(p){
-  $('#cupom').innerHTML = viaHTML(p,'empresa') + viaHTML(p,'cliente');
+function imprimir(p, modo='pedido'){
+  $('#cupom').innerHTML = viaHTML(p,'empresa',modo) + viaHTML(p,'cliente',modo);
   fecharModal();
   setTimeout(() => window.print(), 150);
 }
