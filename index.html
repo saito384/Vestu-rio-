@@ -81,6 +81,38 @@ textarea{min-height:64px}
 #bar label{margin:0;color:#cfe3e0;font-size:12px}
 #bar select{margin-top:2px;padding:8px 10px;font-size:15px;background:#fff}
 .empty{text-align:center;color:var(--mut);padding:24px 10px}
+.hHead{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
+.hHead .dt{font-size:12px;letter-spacing:.08em;color:var(--mut);font-weight:600;text-transform:uppercase}
+.hHead h2{margin:2px 0 0;font-size:26px;letter-spacing:-.02em}
+.hHead .sub{font-size:13px;color:var(--mut);letter-spacing:.04em;text-transform:uppercase}
+.av{margin-left:auto;width:52px;height:52px;border-radius:50%;background:var(--pri);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:22px;flex:none}
+.hCard{background:#fff;border-radius:16px;padding:14px 16px;margin-bottom:12px;display:flex;align-items:center;gap:12px;box-shadow:0 1px 2px rgba(0,0,0,.06);border:0;width:100%;text-align:left;font:inherit;color:inherit}
+.hCard .ic{width:42px;height:42px;border-radius:12px;background:#f1ede4;display:flex;align-items:center;justify-content:center;flex:none}
+.hCard .ic svg{width:24px;height:24px}
+.hCard b{display:block;font-size:17px}
+.hCard small{display:block;color:var(--mut);font-size:14px}
+.hCard .go{margin-left:auto;color:var(--mut);font-size:22px}
+.hCard.alert{border:2px solid var(--bad)}
+.hCard.alert .ic{background:#fde8e6;color:var(--bad)}
+.hCard.alert small{color:var(--bad);font-weight:600}
+.hero{border-radius:22px;padding:20px 22px 16px;color:#fff;background:linear-gradient(135deg,#e8661c,#b8410f 60%,#8e2f0c);margin-bottom:12px}
+.hero .k{font-size:12px;letter-spacing:.14em;font-weight:700;opacity:.9;display:flex;justify-content:space-between;align-items:center}
+.hero .k span{background:rgba(255,255,255,.2);padding:4px 10px;border-radius:99px;letter-spacing:.06em}
+.hero .v{font-size:40px;font-weight:800;letter-spacing:-.02em;margin:10px 0 2px}
+.hero .s{opacity:.9;font-size:15px}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);align-items:end;height:90px;margin-top:14px;gap:6px}
+.bars div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;font-size:12px;opacity:.85}
+.bars i{display:block;width:12px;border-radius:6px;background:rgba(255,255,255,.55);min-height:6px}
+.bars .hj{opacity:1;font-weight:700}.bars .hj i{background:#fff}
+.btnDark{background:#111a2a;color:#fff;border:0;border-radius:12px;padding:10px 16px;font:inherit;font-weight:700;margin-left:auto}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:#fff;border:0;border-radius:18px;padding:16px;text-align:left;font:inherit;color:inherit;box-shadow:0 1px 2px rgba(0,0,0,.06);min-height:130px;display:flex;flex-direction:column;justify-content:space-between}
+.tile .ic{width:46px;height:46px;border-radius:12px;background:#f1ede4;display:flex;align-items:center;justify-content:center}
+.tile .ic svg{width:24px;height:24px}
+.tile b{font-size:17px;display:block;margin-top:14px}
+.tile small{color:var(--mut);font-size:13px}
+.tile.dark{background:#111a2a;color:#fff}.tile.dark .ic{background:rgba(255,255,255,.12)}.tile.dark small{color:#b9c0cc}
+.tile.dark.pend{background:#c0392b}.tile.dark.pend small{color:#fde3df}
 #cupom{display:none}
 .nomeLink{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
 .acI{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -124,8 +156,11 @@ textarea{min-height:64px}
 <div id="bar"><label>Vendedor<select id="selVend"></select></label><label>Semana de venda<select id="selSem"></select></label></div>
 
 <main>
+<!-- INÍCIO -->
+<section id="s-inicio" class="on"><div id="inicio"></div></section>
+
 <!-- NOVO PEDIDO -->
-<section id="s-pedido" class="on">
+<section id="s-pedido">
   <h2>Novo pedido</h2>
   <div class="card">
     <div id="gps" class="gps no"><span class="dot"></span><span id="gpsTxt">Buscando localização…</span></div>
@@ -228,10 +263,10 @@ textarea{min-height:64px}
 </main>
 
 <nav id="nav">
-  <button data-s="pedido" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Pedido</button>
+  <button data-s="inicio" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
+  <button data-s="pedido"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Pedido</button>
   <button data-s="cobranca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg>Cobrança</button>
   <button data-s="mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Mapa</button>
-  <button data-s="gastos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Gastos</button>
   <button data-s="estoque"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/></svg>Estoque</button>
 </nav>
 

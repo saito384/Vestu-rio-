@@ -38,7 +38,7 @@ function load(){
 }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(e){ toast('Não consegui salvar no celular!'); } marcarPendentes(); }
 function pendentes(){ const u = D.ultimaSync || ''; return D.pedidos.filter(p => !p.teste && (p.alterado||'') > u).length + D.gastos.filter(g => !g.teste && (g.criado||'') > u).length; }
-function marcarPendentes(){ const b = document.getElementById('bSync'); if (!b) return; const n = pendentes(); b.textContent = n ? `Sincronizar (${n})` : 'Sincronizar'; b.classList.toggle('pend', n > 0); }
+function marcarPendentes(){ const b = document.getElementById('bSync'); if (!b) return; if (typeof telaAtual !== 'undefined' && telaAtual === 'inicio') setTimeout(() => renderInicio(), 0); const n = pendentes(); b.textContent = n ? `Sincronizar (${n})` : 'Sincronizar'; b.classList.toggle('pend', n > 0); }
 // pede ao navegador para nunca apagar os dados do app sozinho
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 load();
@@ -96,7 +96,7 @@ function modalSemana(sem){
 }
 
 /* ---------- navegação ---------- */
-let telaAtual = 'pedido';
+let telaAtual = 'inicio';
 $('#nav').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   irPara(b.dataset.s);
@@ -105,6 +105,7 @@ function irPara(s){
   telaAtual = s;
   document.querySelectorAll('#nav button').forEach(x => x.classList.toggle('on', x.dataset.s === s));
   document.querySelectorAll('main section').forEach(x => x.classList.toggle('on', x.id === 's-'+s));
+  if (s === 'inicio') renderInicio();
   if (s === 'cobranca') renderCobranca();
   if (s === 'mapa') renderMapa();
   if (s === 'gastos') renderGastos();
@@ -764,6 +765,68 @@ async function imprimir(p, modo='pedido'){
   setTimeout(() => window.print(), 150);
 }
 
+/* ---------- tela inicial ---------- */
+const ICO = {
+  cal:'<svg viewBox="0 0 24 24" fill="none" stroke="#e07a2f" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  box:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg>',
+  alert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>',
+  sync:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg>',
+  map:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>',
+  semana:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h2M14 14h2M8 18h2"/></svg>',
+  gasto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 9.5h.01M18 15.5h.01"/></svg>',
+  cifrao:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 2.7 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3"/></svg>'
+};
+function renderInicio(){
+  const el = $('#inicio'); if (!el) return;
+  const h = hoje(), agora = new Date(), vend = D.cfg.vendedor;
+  const dias = ['DOMINGO','SEGUNDA','TERÇA','QUARTA','QUINTA','SEXTA','SÁBADO'], mes = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+  const meus = D.pedidos.filter(p => !vend || p.vendedor === vend);
+  // semana do calendário (domingo a sábado)
+  const dom = somaDias(h, -agora.getDay());
+  const semDias = [...Array(7)].map((_,i) => somaDias(dom, i));
+  const porDia = semDias.map(d => meus.filter(p => p.data === d && p.status !== 'Devolveu').reduce((s,p)=>s+p.totalTabela,0));
+  const totSem = porDia.reduce((s,v)=>s+v,0), maxDia = Math.max(...porDia, 1);
+  const pecasSem = meus.filter(p => semDias.includes(p.data) && p.status !== 'Devolveu').reduce((s,p)=>s+p.itens.reduce((a,i)=>a+i.qtd-(i.dev||0),0),0);
+  const pedSem = meus.filter(p => semDias.includes(p.data)).length;
+  // cobranças
+  const abertos = meus.filter(emAberto);
+  const hojeL = abertos.filter(p => vencAtual(p) === h);
+  const atras = abertos.filter(p => vencAtual(p) < h);
+  const segunda = meus.filter(p => p.status === 'Não pagou');
+  // carga
+  let lev = 0, ven = 0; for (const c in D.carga) { lev += D.carga[c]; ven += Math.min(D.carga[c], vendidoNaRota(c)); }
+  const gastosRota = D.gastos.filter(g => g.rota === D.cfg.rota).reduce((s,g)=>s+g.valor,0);
+  const recebSem = meus.reduce((s,p)=>s+p.historico.filter(x=>x.valor>0 && semDias.includes(x.data)).reduce((a,x)=>a+x.valor,0),0);
+  const pend = pendentes();
+  const card = (id, ic, tit, sub, cls='') => `<button class="hCard ${cls}" data-go="${id}"><span class="ic">${ic}</span><span><b>${tit}</b><small>${sub}</small></span><span class="go">›</span></button>`;
+  el.innerHTML = `
+    <div class="hHead"><div><div class="dt">${dias[agora.getDay()]}, ${agora.getDate()} ${mes[agora.getMonth()]}</div>
+      <h2>Olá, ${esc(vend || 'vendedor')}</h2><div class="sub">${esc(D.cfg.rota||'')} · ${esc(semAtual().nome)}</div></div>
+      <div class="av">${esc((vend||'?').charAt(0).toUpperCase())}</div></div>
+    ${card('hoje', ICO.cal, 'Cobranças de hoje', hojeL.length ? `${hojeL.length} cliente(s) · ${brl(hojeL.reduce((s,p)=>s+falta(p),0))}` : 'Nada para cobrar hoje.')}
+    <div class="hero"><div class="k">VENDIDO NA SEMANA <span>${esc(semAtual().nome.toUpperCase())}</span></div>
+      <div class="v">${brl(totSem)}</div><div class="s">${pedSem} pedido(s) · ${pecasSem} peça(s)${recebSem?` · recebido ${brl(recebSem)}`:''}</div>
+      <div class="bars">${porDia.map((v,i)=>`<div class="${semDias[i]===h?'hj':''}"><i style="height:${Math.max(6, Math.round(v/maxDia*64))}px"></i>${'DSTQQSS'[i]}</div>`).join('')}</div></div>
+    <div class="hCard"><span class="ic">${ICO.box}</span><span><b>Carga da rota</b><small>${lev ? `${lev-ven} de ${lev} peças sobrando` : 'Nenhuma carga marcada'}</small></span><button class="btnDark" data-go="estoque">Conferir</button></div>
+    ${atras.length ? card('atrasados', ICO.alert, 'Cobranças atrasadas', `${atras.length} pedido(s) · ${brl(atras.reduce((s,p)=>s+falta(p),0))} em saldo`, 'alert') : ''}
+    ${segunda.length ? card('segunda', ICO.alert, 'Pedidos para 2ª cobrança', `${segunda.length} pedido(s) · ${brl(segunda.reduce((s,p)=>s+falta(p),0))} em saldo`, 'alert') : ''}
+    ${card('abertos', ICO.cifrao, 'A receber', `${abertos.length} cliente(s) · ${brl(abertos.reduce((s,p)=>s+falta(p),0))}`)}
+    <div class="tiles">
+      <button class="tile dark ${pend?'pend':''}" data-go="sync"><span class="ic">${ICO.sync}</span><span><b>Sincronizar</b><small>${pend ? pend+' alteração(ões) não enviada(s)' : 'Tudo enviado'}</small></span></button>
+      <button class="tile" data-go="mapa"><span class="ic">${ICO.map}</span><span><b>Rota do dia</b><small>Mapa de visitas</small></span></button>
+      <button class="tile" data-go="semana"><span class="ic">${ICO.semana}</span><span><b>Configurar semana</b><small>Cobrar ${fmtData(semAtual().cobrar)}</small></span></button>
+      <button class="tile" data-go="gastos"><span class="ic">${ICO.gasto}</span><span><b>Gastos da rota</b><small>${brl(gastosRota)}</small></span></button>
+    </div>`;
+}
+$('#inicio').addEventListener('click', e => {
+  const b = e.target.closest('[data-go]'); if (!b) return;
+  const g = b.dataset.go;
+  if (['hoje','atrasados','segunda','abertos'].includes(g)) { filtroCob = g; fVend = D.cfg.vendedor || ''; irPara('cobranca'); }
+  else if (g === 'sync') sincronizar().then(() => renderInicio());
+  else if (g === 'semana') { const s = semAtual(); modalSemana(s); }
+  else irPara(g);
+});
+
 /* ---------- dados de teste ---------- */
 function criarTeste(){
   const sem = semAtual(), h = hoje();
@@ -789,6 +852,7 @@ function criarTeste(){
 
 /* ---------- início ---------- */
 function renderTudo(){ hdr(); renderCarrinho(); if (telaAtual!=='pedido') irPara(telaAtual); }
+window.addEventListener('focus', () => { if (telaAtual==='inicio') renderInicio(); });
 $('#fVenc').value = semAtual().cobrar || somaDias(hoje(), PRAZO);
 $('#gData').value = hoje();
 renderTudo(); marcarPendentes(); pegarGps(); carregarCatalogoPadrao();
