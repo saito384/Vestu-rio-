@@ -27,6 +27,9 @@ function load(){
   D.cfg.vendedores ||= ['Hugo','Fernando','Dennis'];
   D.cfg.loja ||= 'Rota Vestuário';
   D.cfg.avisos ??= 'Não trabalhamos com cheque, boleto ou conta para depósito.\nNão haverá segundo prazo.\nPagamento adiantado via Pix: enviar o comprovante para o telefone da loja.\nEm caso de viagem, deixe o dinheiro e os produtos com uma pessoa de confiança para o acerto na data combinada.';
+  D.cfg.pixChave ??= '01a64f4f-70c6-4b67-a006-f6e2383ada67';
+  D.cfg.pixNome ??= 'ROTA VESTUARIO';
+  D.cfg.pixCidade ??= 'BONITO';
   D.seq ||= 0;
   if (D.cfg.vendedor && !D.cfg.vendedores.includes(D.cfg.vendedor)) D.cfg.vendedores.push(D.cfg.vendedor);
   D.semanas ||= [];
@@ -298,8 +301,10 @@ function modalReceber(p){
     <label>Valor recebido agora (R$)</label><input id="mV" inputmode="decimal" value="${String(falta(p).toFixed(2)).replace('.',',')}">
     <label>Forma de pagamento</label><select id="mF">${FORMAS.map(f=>`<option>${f}</option>`).join('')}</select>
     <p class="mut">Vai devolver peças? Toque no nome da cliente para fazer o acerto completo.</p>
+    <div class="btns"><button class="btn sec" id="mPix">QR Code / copia e cola Pix</button></div>
     <div class="btns"><button class="btn ok" id="mOk">Confirmar</button><button class="btn sec" id="mX">Cancelar</button></div>`);
   $('#mX').onclick = fecharModal;
+  $('#mPix').onclick = () => { const v = r2(num($('#mV').value)); const back = () => modalReceber(p); modalPix(p, v).then(()=>{ const x=$('#pxX'); if (x) x.onclick = back; }); };
   $('#mOk').onclick = () => {
     const v = r2(num($('#mV').value)); if (v <= 0) { toast('Valor inválido'); return; }
     const segunda = p.status === 'Não pagou';
@@ -326,13 +331,14 @@ function modalDetalhe(p){
     <div class="tot big"><span>A receber (−30%)</span><span>${brl(p.aReceber)}</span></div>
     ${p.historico.length?'<h3>Histórico</h3>'+p.historico.map(h=>`<div class="tot"><span>${fmtData(h.data)} · ${esc(h.tipo)}${h.forma?' · '+esc(h.forma):''}</span><span>${h.valor?brl(h.valor):''}</span></div>`).join(''):''}
     ${p.obs?`<p>${esc(p.obs)}</p>`:''}
-    <div class="btns">${botoesContato(p)}<button class="btn ok sm" id="mAc">Acerto / devolução</button><button class="btn acc sm" id="mPr">Imprimir pedido</button><button class="btn sm" style="background:#25d366" id="mWa">PDF do pedido no WhatsApp</button>${p.acerto?'<button class="btn acc sm" id="mPrA">Imprimir acerto</button><button class="btn sm" style="background:#25d366" id="mWaA">PDF do acerto no WhatsApp</button>':''}</div>
+    <div class="btns">${botoesContato(p)}<button class="btn ok sm" id="mAc">Acerto / devolução</button>${emAberto(p)?'<button class="btn sec sm" id="mPix">Pix</button>':''}<button class="btn acc sm" id="mPr">Imprimir pedido</button><button class="btn sm" style="background:#25d366" id="mWa">PDF do pedido no WhatsApp</button>${p.acerto?'<button class="btn acc sm" id="mPrA">Imprimir acerto</button><button class="btn sm" style="background:#25d366" id="mWaA">PDF do acerto no WhatsApp</button>':''}</div>
     <label>Mudar status manualmente</label>
     <select id="mSt">${STATUS.map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}</select>
     <div class="btns"><button class="btn" id="mOk">Salvar</button><button class="btn sec" id="mX">Fechar</button><button class="btn bad sm" id="mDel">Excluir pedido</button></div>`);
   $('#mX').onclick = fecharModal;
   $('#mPr').onclick = () => imprimir(p);
   $('#mAc').onclick = () => modalAcerto(p);
+  if ($('#mPix')) $('#mPix').onclick = () => modalPix(p, falta(p));
   if ($('#mPrA')) $('#mPrA').onclick = () => imprimir(p, 'acerto');
   $('#mWa').onclick = () => enviarWhats(p);
   if ($('#mWaA')) $('#mWaA').onclick = () => enviarWhats(p, 'acerto');
@@ -345,10 +351,10 @@ function modalDetalhe(p){
 }
 
 /* ---------- acerto do pedido: devolução de peças + pagamento ---------- */
-function modalAcerto(p){
-  const it = p.itens.map(i => ({...i, dev: i.dev||0}));
-  let tipo = p.tipo || 'uso', valorEditado = false;
-  const pg = [{forma:'Dinheiro', valor:0}];
+function modalAcerto(p, st){
+  const it = st?.it || p.itens.map(i => ({...i, dev: i.dev||0}));
+  let tipo = st?.tipo || p.tipo || 'uso', valorEditado = st?.valorEditado || false;
+  const pg = st?.pg || [{forma:'Dinheiro', valor:0}];
   const pagoAntes = (p.recebido||0) + (p.recebido2||0);
   abrirModal(`<h3>Acerto · ${esc(p.cliente)}</h3>
     <p class="mut">Pedido ${esc(p.numero||'')} · ${fmtData(p.data)} · ${esc(p.vendedor||'')}</p>
@@ -360,7 +366,7 @@ function modalAcerto(p){
     <div id="aRes" style="margin-top:10px"></div>
     <h3>Pagamento</h3>
     <div id="aPg"></div>
-    <div class="btns"><button class="btn sec sm" id="aMais">+ Outra forma de pagamento</button></div>
+    <div class="btns"><button class="btn sec sm" id="aMais">+ Outra forma de pagamento</button><button class="btn sec sm" id="aPix">QR Code Pix</button></div>
     <div id="aSaldo" class="tot" style="margin-top:6px"></div>
     <div class="btns"><button class="btn ok" id="aOk">Confirmar acerto</button><button class="btn sec" id="aX">Cancelar</button></div>`);
   const conta = () => {
@@ -404,6 +410,11 @@ function modalAcerto(p){
   });
   $('#aPg').addEventListener('click', e => { if (e.target.dataset.px!=null){ pg.splice(+e.target.dataset.px,1); valorEditado = true; drawPg(); } });
   $('#aMais').onclick = () => { const c = conta(); pg.push({forma:'Pix', valor: Math.max(0, r2(c.falt - totPg()))}); valorEditado = true; drawPg(); };
+  $('#aPix').onclick = () => {
+    document.querySelectorAll('[data-pv]').forEach(el => { pg[+el.dataset.pv].valor = r2(num(el.value)); });
+    const c = conta(), vPix = r2(pg.filter(x=>x.forma==='Pix').reduce((s,x)=>s+(x.valor||0),0));
+    modalPix(p, vPix || c.falt).then(() => { const x = $('#pxX'); if (x) { x.textContent = 'Voltar ao acerto'; x.onclick = () => { fecharModal(); modalAcerto(p, {it, pg, tipo, valorEditado}); }; } });
+  };
   $('#aNada').onclick = () => { it.forEach(i=>i.dev=0); draw(); };
   $('#aTudo').onclick = () => { it.forEach(i=>i.dev=i.qtd); draw(); };
   $('#aX').onclick = fecharModal;
@@ -553,6 +564,9 @@ $('#bCfg').addEventListener('click', () => {
     <label>Nome da loja no pedido impresso</label><input id="cLoja" value="${esc(D.cfg.loja)}">
     <label>Telefone da loja no pedido (opcional)</label><input id="cFone" inputmode="tel" value="${esc(D.cfg.fone||'')}">
     <label>Avisos no rodapé do pedido</label><textarea id="cAv" style="min-height:110px">${esc(D.cfg.avisos||'')}</textarea>
+    <h3>Pix</h3>
+    <label>Chave Pix</label><input id="cPix" value="${esc(D.cfg.pixChave||'')}">
+    <div class="row"><div><label>Nome do recebedor</label><input id="cPixN" maxlength="25" value="${esc(D.cfg.pixNome||'')}"></div><div><label>Cidade</label><input id="cPixC" maxlength="15" value="${esc(D.cfg.pixCidade||'')}"></div></div>
     <div class="btns"><button class="btn" id="cOk">Salvar</button></div>
     <h3>Semanas de cobrança</h3>
     ${D.semanas.map(s=>`<div class="item"><div><b>${esc(s.nome)}</b><div class="mut">cobrar em ${fmtData(s.cobrar)}</div></div><button class="btn sec sm" data-ed="${esc(s.id)}">Editar</button></div>`).join('')}
@@ -566,7 +580,7 @@ $('#bCfg').addEventListener('click', () => {
     <h3>Sincronização</h3>
     <p class="mut">Última: ${D.ultimaSync ? new Date(D.ultimaSync).toLocaleString('pt-BR') : 'nunca'}</p>
     <div class="btns"><button class="btn acc" id="cSync">Sincronizar agora</button></div>`);
-  $('#cOk').onclick = () => { D.cfg.rota = $('#cR').value.trim() || 'Rota 1'; D.cfg.loja = $('#cLoja').value.trim() || 'Rota Vestuário'; D.cfg.fone = $('#cFone').value.trim(); D.cfg.avisos = $('#cAv').value.trim(); save(); hdr(); fecharModal(); toast('Salvo'); renderTudo(); };
+  $('#cOk').onclick = () => { D.cfg.rota = $('#cR').value.trim() || 'Rota 1'; D.cfg.loja = $('#cLoja').value.trim() || 'Rota Vestuário'; D.cfg.fone = $('#cFone').value.trim(); D.cfg.avisos = $('#cAv').value.trim(); D.cfg.pixChave = $('#cPix').value.trim(); D.cfg.pixNome = $('#cPixN').value.trim(); D.cfg.pixCidade = $('#cPixC').value.trim(); save(); hdr(); fecharModal(); toast('Salvo'); renderTudo(); };
   $('#cImp').onclick = () => $('#fileIn').click();
   $('#cNovaSem').onclick = () => modalSemana();
   $('#cTeste').onclick = () => { criarTeste(); fecharModal(); irPara('cobranca'); };
@@ -667,15 +681,49 @@ function viaHTML(p, via, modo){
     <hr>
     ${acerto ? `<div class="av">${falta(p)<=0.009?'Acerto quitado. Nada mais a pagar neste pedido.':`Fica pendente ${brl(falta(p))} para ${fmtData(vencAtual(p))}.`}</div>`
       : `<div class="av">Recebi as mercadorias acima e me comprometo a ${rev?'acertar as vendidas e devolver as não vendidas':'pagar '+brl(falta(p))} na data de retorno.</div>`}
+    ${temPix() && falta(p) > 0.009 && typeof qrcode !== 'undefined' ? `<hr><div class="t">*** PAGUE COM PIX ***</div><img class="qr" src="${qrDataUrl(pixCodigo(falta(p), p.numero||p.id.slice(-6)))}"><div class="c">Valor: ${brl(falta(p))}</div><div class="c" style="font-size:9px;word-break:break-all">Chave: ${esc(D.cfg.pixChave)}</div>` : ''}
     ${D.cfg.avisos?`<hr><div class="av">${esc(D.cfg.avisos)}${D.cfg.fone?'\nTelefone '+esc(D.cfg.fone):''}</div>`:''}
     <div class="ass">${via==='empresa'?'Assinatura da cliente':'Assinatura do vendedor'}</div>
     <div class="c" style="margin-top:4px">— via ${via==='empresa'?'da loja':'da cliente'} —</div>
   </div>`;
 }
+/* ---------- Pix (BR Code copia e cola + QR) ---------- */
+const QRLIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+const semAcento = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9 .\-]/g,'').toUpperCase().trim();
+function crc16(s){ let c = 0xFFFF; for (let i=0;i<s.length;i++){ c ^= s.charCodeAt(i) << 8; for (let j=0;j<8;j++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return c.toString(16).toUpperCase().padStart(4,'0'); }
+function pixCodigo(valor, txid){
+  const f = (id, v) => id + String(v.length).padStart(2,'0') + v;
+  const conta = f('00','br.gov.bcb.pix') + f('01', D.cfg.pixChave.trim());
+  const tx = (String(txid||'').replace(/[^A-Za-z0-9]/g,'').slice(0,25)) || '***';
+  let s = f('00','01') + f('26',conta) + f('52','0000') + f('53','986') + (valor>0 ? f('54', valor.toFixed(2)) : '')
+    + f('58','BR') + f('59', (semAcento(D.cfg.pixNome)||'RECEBEDOR').slice(0,25)) + f('60', (semAcento(D.cfg.pixCidade)||'BRASIL').slice(0,15))
+    + f('62', f('05', tx)) + '6304';
+  return s + crc16(s);
+}
+const temPix = () => !!(D.cfg.pixChave && D.cfg.pixChave.trim());
+function qrDataUrl(txt){ if (typeof qrcode === 'undefined') return ''; const q = qrcode(0,'M'); q.addData(txt); q.make(); return q.createDataURL(4, 2); }
+async function modalPix(p, valor){
+  if (!temPix()) { toast('Cadastre a chave Pix em ⚙'); return; }
+  valor = r2(valor);
+  const cod = pixCodigo(valor, p.numero || p.id.slice(-6));
+  try { await carregarJs(QRLIB); } catch(e){}
+  const img = qrDataUrl(cod);
+  const n = String(p.telefone||'').replace(/\D/g,'');
+  abrirModal(`<h3>Pix · ${esc(p.cliente)}</h3>
+    <div class="tot big"><span>Valor</span><span>${brl(valor)}</span></div>
+    ${img?`<img class="pixQr" src="${img}" alt="QR Code Pix">`:'<p class="mut">Sem internet para desenhar o QR agora. Use o copia e cola abaixo.</p>'}
+    <p class="mut" style="text-align:center">A cliente abre o app do banco → Pix → Ler QR Code</p>
+    <label>Pix copia e cola</label><textarea id="pxC" readonly style="font-size:12px;min-height:90px">${esc(cod)}</textarea>
+    <div class="btns"><button class="btn" id="pxCp">Copiar código</button>${n?`<a class="btn" style="background:#25d366" target="_blank" rel="noopener" href="https://wa.me/${n.startsWith('55')&&n.length>=12?n:'55'+n}?text=${encodeURIComponent(`Olá, ${p.cliente.split(' ')[0]}! Segue o Pix de ${brl(valor)} (pedido ${p.numero||''}). Copie o código abaixo e cole no app do banco em Pix > Copia e cola:\n\n${cod}`)}">Mandar código no WhatsApp</a>`:''}<button class="btn sec" id="pxX">Fechar</button></div>
+    <p class="mut">Depois que o Pix cair, lance o pagamento como "Pix" no Receber ou no Acerto.</p>`);
+  $('#pxCp').onclick = async () => { try { await navigator.clipboard.writeText(cod); toast('Código copiado!'); } catch(e){ $('#pxC').select(); document.execCommand('copy'); toast('Código copiado!'); } };
+  $('#pxX').onclick = fecharModal;
+}
 function carregarJs(src){ return new Promise((ok,erro)=>{ if (document.querySelector(`script[src="${src}"]`)) return ok(); const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=erro; document.head.appendChild(s); }); }
 async function gerarPdf(p, modo){
   await carregarJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
   await carregarJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  if (temPix()) { try { await carregarJs(QRLIB); } catch(e){} }
   const box = document.createElement('div'); box.id='pdfBox'; box.className='cup';
   box.innerHTML = viaHTML(p,'cliente',modo); document.body.appendChild(box);
   try {
@@ -709,7 +757,8 @@ async function enviarWhats(p, modo='pedido'){
   if (n) window.open(`https://wa.me/${n.startsWith('55')&&n.length>=12?n:'55'+n}?text=${encodeURIComponent(texto+' (PDF em anexo)')}`, '_blank');
   toast('PDF salvo em Downloads: anexe na conversa.');
 }
-function imprimir(p, modo='pedido'){
+async function imprimir(p, modo='pedido'){
+  if (temPix()) { try { await carregarJs(QRLIB); } catch(e){} }
   $('#cupom').innerHTML = viaHTML(p,'empresa',modo) + viaHTML(p,'cliente',modo);
   fecharModal();
   setTimeout(() => window.print(), 150);
@@ -743,6 +792,7 @@ function renderTudo(){ hdr(); renderCarrinho(); if (telaAtual!=='pedido') irPara
 $('#fVenc').value = semAtual().cobrar || somaDias(hoje(), PRAZO);
 $('#gData').value = hoje();
 renderTudo(); marcarPendentes(); pegarGps(); carregarCatalogoPadrao();
+if (temPix()) carregarJs(QRLIB).catch(()=>{});
 if (!D.cfg.vendedor) setTimeout(() => toast('Escolha o vendedor e a semana lá em cima.'), 600);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
