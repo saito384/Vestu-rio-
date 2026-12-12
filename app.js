@@ -36,9 +36,12 @@ function load(){
   if (!D.semanas.length) D.semanas.push({id:'s1', nome:'Semana 1', cobrar:'2027-03-08'});
   if (!D.semanas.find(s => s.id === D.cfg.semana)) D.cfg.semana = D.semanas[D.semanas.length-1].id;
 }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(e){ toast('Não consegui salvar no celular!'); } marcarPendentes(); }
+function gravarLocal(){ try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(e){ toast('Não consegui salvar no celular!'); } }
+function save(){ gravarLocal(); marcarPendentes(); agendarNuvem(); }
 function pendentes(){ const u = D.ultimaSync || ''; return D.pedidos.filter(p => !p.teste && (p.alterado||'') > u).length + D.gastos.filter(g => !g.teste && (g.criado||'') > u).length; }
-function marcarPendentes(){ const b = document.getElementById('bSync'); if (!b) return; if (typeof telaAtual !== 'undefined' && telaAtual === 'inicio') setTimeout(() => renderInicio(), 0); const n = pendentes(); b.textContent = n ? `Sincronizar (${n})` : 'Sincronizar'; b.classList.toggle('pend', n > 0); }
+function marcarPendentes(){ const b = document.getElementById('bSync'); if (!b) return; if (typeof telaAtual !== 'undefined' && telaAtual === 'inicio') setTimeout(() => renderInicio(), 0); const n = pendentes();
+  if (nuvemOk()) { b.textContent = n ? (navigator.onLine ? `☁ Enviando ${n}…` : `☁ Sem sinal (${n})`) : '☁ Em dia'; b.classList.toggle('pend', n > 0 && !navigator.onLine); }
+  else { b.textContent = n ? `Sincronizar (${n})` : 'Sincronizar'; b.classList.toggle('pend', n > 0); } }
 // pede ao navegador para nunca apagar os dados do app sozinho
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 load();
@@ -89,8 +92,8 @@ function modalSemana(sem){
   $('#mOk').onclick = () => {
     const nome = $('#mN').value.trim() || 'Semana '+n, cobrar = $('#mD').value;
     if (!cobrar) { toast('Escolha a data de cobrança'); return; }
-    if (sem) { sem.nome = nome; sem.cobrar = cobrar; }
-    else { const s = {id: uid(), nome, cobrar}; D.semanas.push(s); D.cfg.semana = s.id; }
+    if (sem) { sem.nome = nome; sem.cobrar = cobrar; sem.alterado = new Date().toISOString(); }
+    else { const s = {id: uid(), nome, cobrar, alterado: new Date().toISOString()}; D.semanas.push(s); D.cfg.semana = s.id; }
     save(); fecharModal(); $('#fVenc').value = semAtual().cobrar; renderTudo();
   };
 }
@@ -578,9 +581,14 @@ $('#bCfg').addEventListener('click', () => {
     <h3>Teste</h3>
     <p class="mut">Cria 8 clientes de exemplo em Bonito para treinar a cobrança. Eles não vão para a sincronização.</p>
     <div class="btns"><button class="btn sec sm" id="cTeste">Criar cobranças de teste</button><button class="btn bad sm" id="cTesteX">Apagar dados de teste</button></div>
-    <h3>Sincronização</h3>
-    <p class="mut">Última: ${D.ultimaSync ? new Date(D.ultimaSync).toLocaleString('pt-BR') : 'nunca'}</p>
-    <div class="btns"><button class="btn acc" id="cSync">Sincronizar agora</button></div>`);
+    <h3>Sincronização automática (nuvem)</h3>
+    <label>Link da nuvem (Apps Script)</label><input id="cNu" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(D.cfg.nuvemUrl||'')}">
+    <label>Senha da equipe</label><input id="cNs" value="${esc(D.cfg.nuvemSenha||'')}">
+    <p class="mut">${nuvemOk() ? `Ligada · última sincronização ${D.ultimaSync ? new Date(D.ultimaSync).toLocaleString('pt-BR') : 'nunca'}` : 'Desligada: os dados ficam só neste celular.'}</p>
+    <div class="btns"><button class="btn ok" id="cNt">Salvar e testar</button>${nuvemOk()?'<button class="btn sec" id="cNl">Copiar link de configuração para a equipe</button>':''}</div>
+    <h3>Backup em arquivo</h3>
+    <p class="mut">Gera um arquivo com tudo deste celular (para mandar pelo WhatsApp).</p>
+    <div class="btns"><button class="btn sec" id="cSync">Exportar arquivo</button></div>`);
   $('#cOk').onclick = () => { D.cfg.rota = $('#cR').value.trim() || 'Rota 1'; D.cfg.loja = $('#cLoja').value.trim() || 'Rota Vestuário'; D.cfg.fone = $('#cFone').value.trim(); D.cfg.avisos = $('#cAv').value.trim(); D.cfg.pixChave = $('#cPix').value.trim(); D.cfg.pixNome = $('#cPixN').value.trim(); D.cfg.pixCidade = $('#cPixC').value.trim(); save(); hdr(); fecharModal(); toast('Salvo'); renderTudo(); };
   $('#cImp').onclick = () => $('#fileIn').click();
   $('#cNovaSem').onclick = () => modalSemana();
@@ -588,6 +596,17 @@ $('#bCfg').addEventListener('click', () => {
   $('#cTesteX').onclick = () => { const n = D.pedidos.filter(p=>p.teste).length; D.pedidos = D.pedidos.filter(p=>!p.teste); D.gastos = D.gastos.filter(g=>!g.teste); save(); fecharModal(); renderTudo(); toast(n+' pedidos de teste apagados'); };
   document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => modalSemana(D.semanas.find(s => s.id === b.dataset.ed)));
   $('#cSync').onclick = () => { fecharModal(); sincronizar(); };
+  $('#cNt').onclick = async () => {
+    D.cfg.nuvemUrl = $('#cNu').value.trim(); D.cfg.nuvemSenha = $('#cNs').value.trim(); gravarLocal();
+    if (!nuvemOk()) { toast('Preencha o link e a senha.'); return; }
+    toast('Testando…');
+    try { const j = await chamarNuvem('GET', {desde:'9999'}); if (!j.ok) throw new Error(j.erro); fecharModal(); toast('Nuvem conectada! Sincronizando…'); D.ultimaSync = ''; D.nuvemDesde = ''; gravarLocal(); sincNuvem(true); }
+    catch(e){ toast(String(e.message) === 'senha' ? 'Senha errada.' : 'Não consegui conectar. Confira o link.'); }
+  };
+  if ($('#cNl')) $('#cNl').onclick = async () => {
+    const link = location.origin + location.pathname + '#nuvem=' + encodeURIComponent(JSON.stringify({u:D.cfg.nuvemUrl, s:D.cfg.nuvemSenha}));
+    try { await navigator.clipboard.writeText(link); toast('Link copiado! Mande para os vendedores abrirem.'); } catch(e){ prompt('Copie o link:', link); }
+  };
 });
 $('#fileIn').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -612,7 +631,7 @@ $('#fileIn').addEventListener('change', async e => {
   } catch(err){ toast('Não consegui ler o arquivo.'); }
   e.target.value = '';
 });
-$('#bSync').addEventListener('click', sincronizar);
+$('#bSync').addEventListener('click', () => nuvemOk() ? sincNuvem(true) : sincronizar());
 async function sincronizar(){
   if (!D.cfg.vendedor) { toast('Escolha o vendedor lá em cima antes de sincronizar.'); return; }
   const agora = new Date();
@@ -630,6 +649,90 @@ async function sincronizar(){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
   D.ultimaSync = new Date().toISOString(); save(); toast('Arquivo salvo em Downloads. Mande pelo WhatsApp.');
 }
+
+/* ---------- sincronização automática (nuvem: planilha Google + Apps Script) ---------- */
+function nuvemOk(){ return !!(D.cfg.nuvemUrl && D.cfg.nuvemSenha); }
+let sincronizando = false, timerNuvem = null;
+function agendarNuvem(ms = 2500){ if (!nuvemOk()) return; clearTimeout(timerNuvem); timerNuvem = setTimeout(() => sincNuvem(), ms); }
+async function chamarNuvem(metodo, dados){
+  if (metodo === 'GET') {
+    const q = new URLSearchParams({senha: D.cfg.nuvemSenha, desde: dados.desde || ''});
+    const r = await fetch(D.cfg.nuvemUrl + (D.cfg.nuvemUrl.includes('?') ? '&' : '?') + q, {cache:'no-store'});
+    return r.json();
+  }
+  const r = await fetch(D.cfg.nuvemUrl, {method:'POST', body: JSON.stringify({senha: D.cfg.nuvemSenha, ...dados})});
+  return r.json();
+}
+function aplicarRemoto(itens){
+  let mudou = 0;
+  D.excluidos ||= []; D.gastosExcluidos ||= [];
+  const excl = new Set([...D.excluidos, ...D.gastosExcluidos]);
+  for (const it of itens) {
+    if (it.tipo === 'excluido') {
+      const antes = D.pedidos.length + D.gastos.length;
+      D.pedidos = D.pedidos.filter(p => p.id !== it.id); D.gastos = D.gastos.filter(g => g.id !== it.id);
+      if (D.pedidos.length + D.gastos.length !== antes) mudou++;
+      excl.add(it.id); (D.exclEnviados ||= []).includes(it.id) || D.exclEnviados.push(it.id);
+    }
+  }
+  for (const it of itens) {
+    const d = it.dados; if (!d || excl.has(it.id)) continue;
+    if (it.tipo === 'pedido') {
+      if (d.vendedor && !D.cfg.vendedores.includes(d.vendedor)) D.cfg.vendedores.push(d.vendedor);
+      const k = D.pedidos.findIndex(x => x.id === it.id);
+      if (k < 0) { D.pedidos.push(d); mudou++; }
+      else if ((d.alterado||'') > (D.pedidos[k].alterado||'')) { D.pedidos[k] = d; mudou++; }
+    } else if (it.tipo === 'gasto') {
+      if (!D.gastos.find(x => x.id === it.id)) { D.gastos.push(d); mudou++; }
+    } else if (it.tipo === 'semana') {
+      const k = D.semanas.findIndex(x => x.id === it.id);
+      if (k < 0) { D.semanas.push(d); mudou++; }
+      else if ((d.alterado||'') > (D.semanas[k].alterado||'')) { D.semanas[k] = d; mudou++; }
+    }
+  }
+  return mudou;
+}
+async function sincNuvem(manual){
+  if (!nuvemOk() || sincronizando) return;
+  if (!navigator.onLine) { marcarPendentes(); if (manual) toast('Sem internet: envio sozinho quando voltar o sinal.'); return; }
+  sincronizando = true;
+  try {
+    const marco = new Date().toISOString(), u = D.ultimaSync || '';
+    const enviados = new Set(D.exclEnviados || []);
+    const exclNovos = [...(D.excluidos||[]), ...(D.gastosExcluidos||[])].filter(id => !enviados.has(id));
+    const itens = [
+      ...D.pedidos.filter(p => !p.teste && (p.alterado||'') > u).map(p => ({tipo:'pedido', id:p.id, alterado:p.alterado, dados:p})),
+      ...D.gastos.filter(g => !g.teste && (g.criado||'') > u).map(g => ({tipo:'gasto', id:g.id, alterado:g.criado, dados:g})),
+      ...D.semanas.filter(s => (s.alterado||'') > u).map(s => ({tipo:'semana', id:s.id, alterado:s.alterado, dados:s})),
+      ...exclNovos.map(id => ({tipo:'excluido', id, alterado:marco}))
+    ];
+    if (itens.length) {
+      const j = await chamarNuvem('POST', {vendedor: D.cfg.vendedor, itens});
+      if (!j.ok) throw new Error(j.erro || 'erro');
+      D.exclEnviados = [...enviados, ...exclNovos];
+    }
+    D.ultimaSync = marco;
+    // baixa o que os outros lançaram (com 1 minuto de folga, sem risco de duplicar)
+    const desde = D.nuvemDesde ? new Date(new Date(D.nuvemDesde).getTime() - 60000).toISOString() : '';
+    const j2 = await chamarNuvem('GET', {desde});
+    if (!j2.ok) throw new Error(j2.erro || 'erro');
+    const mudou = aplicarRemoto(j2.itens || []);
+    D.nuvemDesde = j2.agora;
+    gravarLocal(); marcarPendentes();
+    if (mudou) renderTudo();
+    if (manual) toast(mudou ? `Sincronizado · ${mudou} novidade(s) da equipe` : 'Tudo sincronizado ☁');
+  } catch(e) {
+    marcarPendentes();
+    if (manual) toast(String(e.message) === 'senha' ? 'Senha da nuvem errada (⚙).' : 'Não consegui falar com a nuvem. Tento de novo sozinho.');
+  } finally { sincronizando = false; }
+  if (pendentes()) agendarNuvem(30000);
+}
+// configuração por link (#nuvem=...) para os vendedores
+(() => {
+  const m = location.hash.match(/^#nuvem=(.+)$/); if (!m) return;
+  try { const c = JSON.parse(decodeURIComponent(m[1])); if (c.u && c.s) { D.cfg.nuvemUrl = c.u; D.cfg.nuvemSenha = c.s; D.ultimaSync = ''; D.nuvemDesde = ''; gravarLocal(); setTimeout(() => toast('Nuvem configurada! Sincronizando…'), 800); } } catch(e){}
+  history.replaceState(null, '', location.pathname);
+})();
 
 /* ---------- pedido impresso (impressora térmica 58 mm) ---------- */
 function numeroPedido(){
@@ -812,7 +915,7 @@ function renderInicio(){
     ${segunda.length ? card('segunda', ICO.alert, 'Pedidos para 2ª cobrança', `${segunda.length} pedido(s) · ${brl(segunda.reduce((s,p)=>s+falta(p),0))} em saldo`, 'alert') : ''}
     ${card('abertos', ICO.cifrao, 'A receber', `${abertos.length} cliente(s) · ${brl(abertos.reduce((s,p)=>s+falta(p),0))}`)}
     <div class="tiles">
-      <button class="tile dark ${pend?'pend':''}" data-go="sync"><span class="ic">${ICO.sync}</span><span><b>Sincronizar</b><small>${pend ? pend+' alteração(ões) não enviada(s)' : 'Tudo enviado'}</small></span></button>
+      <button class="tile dark ${pend&&(!nuvemOk()||!navigator.onLine)?'pend':''}" data-go="sync"><span class="ic">${ICO.sync}</span><span><b>Sincronizar</b><small>${nuvemOk() ? (pend ? pend+' para enviar' : 'Automático · em dia') : (pend ? pend+' alteração(ões) não enviada(s)' : 'Tudo enviado')}</small></span></button>
       <button class="tile" data-go="mapa"><span class="ic">${ICO.map}</span><span><b>Rota do dia</b><small>Mapa de visitas</small></span></button>
       <button class="tile" data-go="semana"><span class="ic">${ICO.semana}</span><span><b>Configurar semana</b><small>Cobrar ${fmtData(semAtual().cobrar)}</small></span></button>
       <button class="tile" data-go="gastos"><span class="ic">${ICO.gasto}</span><span><b>Gastos da rota</b><small>${brl(gastosRota)}</small></span></button>
@@ -822,7 +925,7 @@ $('#inicio').addEventListener('click', e => {
   const b = e.target.closest('[data-go]'); if (!b) return;
   const g = b.dataset.go;
   if (['hoje','atrasados','segunda','abertos'].includes(g)) { filtroCob = g; fVend = D.cfg.vendedor || ''; irPara('cobranca'); }
-  else if (g === 'sync') sincronizar().then(() => renderInicio());
+  else if (g === 'sync') (nuvemOk() ? sincNuvem(true) : sincronizar()).then(() => renderInicio());
   else if (g === 'semana') { const s = semAtual(); modalSemana(s); }
   else irPara(g);
 });
@@ -857,6 +960,11 @@ $('#fVenc').value = semAtual().cobrar || somaDias(hoje(), PRAZO);
 $('#gData').value = hoje();
 renderTudo(); marcarPendentes(); pegarGps(); carregarCatalogoPadrao();
 if (temPix()) carregarJs(QRLIB).catch(()=>{});
+if (nuvemOk()) setTimeout(() => sincNuvem(), 1200);
+setInterval(() => sincNuvem(), 180000);
+window.addEventListener('online', () => { marcarPendentes(); sincNuvem(); });
+window.addEventListener('offline', () => marcarPendentes());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincNuvem(); });
 if (!D.cfg.vendedor) setTimeout(() => toast('Escolha o vendedor e a semana lá em cima.'), 600);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
