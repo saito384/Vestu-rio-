@@ -72,7 +72,7 @@ function pegarGps(){
   }, err => {
     pos = null; box.className='gps no';
     txt.textContent = err.code === 1 ? 'GPS bloqueado: libere a localização para este app nas configurações.' : 'Não consegui pegar o GPS. Toque em "Atualizar GPS".';
-  }, {enableHighAccuracy:true, timeout:20000, maximumAge:30000});
+  }, {enableHighAccuracy:true, timeout:20000, maximumAge:0});
 }
 const r6 = n => Math.round(n*1e6)/1e6;
 $('#bGps').addEventListener('click', pegarGps);
@@ -207,8 +207,8 @@ function renderCobranca(){
         <span class="pill p-${esc(p.status)}">${esc(p.status)}</span>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:8px;align-items:end">
-        <div class="mut">Cobrar em <b>${fmtData(v)}</b>${p.status==='Não pagou'?' (2ª)':''}<br>${p.itens.reduce((a,i)=>a+i.qtd,0)} peça(s) · tabela ${brl(p.totalTabela)}</div>
-        <div class="val">${emAberto(p) ? brl(falta(p)) : brl((p.recebido||0)+(p.recebido2||0))}</div>
+        <div class="mut">${p.venc2?'2ª cobrança em':'Cobrar em'} <b>${fmtData(p.venc2||v)}</b><br>${p.itens.reduce((a,i)=>a+i.qtd,0)} peça(s) · tabela ${brl(p.totalTabela)}</div>
+        <div class="val">${emAberto(p) || p.status==='Perda' ? brl(falta(p)) : brl((p.recebido||0)+(p.recebido2||0))}<div class="mut" style="text-align:right;font-weight:400">${emAberto(p)?'falta receber':p.status==='Perda'?'perdido':p.status==='Devolveu'?'devolvido':'recebido'}</div></div>
       </div>
       <div class="btns">
         ${emAberto(p) ? `<button class="btn ok sm" data-a="receber">Receber</button><button class="btn bad sm" data-a="naopagou">Não pagou</button>` : ''}
