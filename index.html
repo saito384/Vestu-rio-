@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rota Vestuário</title>
+<meta name="theme-color" content="#0f3d3e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#1c2423;--mut:#66706e;--pri:#0f3d3e;--acc:#e07a2f;--ok:#2e8b57;--warn:#d9a400;--bad:#c0392b;--line:#e3ded3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:500;background:var(--pri);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1;line-height:1.2}
+header small{display:block;font-weight:400;opacity:.8;font-size:13px}
+header button{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:10px;padding:8px 12px;font-size:15px}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:600;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;border:0;padding:8px 2px 10px;font-size:12px;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--pri);font-weight:700}
+main{max-width:760px;margin:0 auto;padding:14px}
+section{display:none}section.on{display:block}
+h2{font-size:20px;margin:6px 0 12px}
+h3{font-size:16px;margin:16px 0 8px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:64px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:12px;padding:12px 16px;font:inherit;font-weight:600;background:var(--pri);color:#fff;min-height:46px;text-decoration:none}
+.btn.sec{background:#e8e4da;color:var(--ink)}
+.btn.acc{background:var(--acc)}
+.btn.ok{background:var(--ok)}
+.btn.bad{background:var(--bad)}
+.btn.sm{padding:8px 12px;min-height:38px;font-size:14px}
+.btn.full{width:100%}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.gps{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:#eef6f1;font-size:14px}
+.gps.no{background:#fdf0e6}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--ok)}
+.gps.no .dot{background:var(--acc)}
+.item{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item b{font-weight:600}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{width:36px;height:36px;border-radius:50%;border:0;background:#e8e4da;font-size:20px;line-height:1}
+.qty input{width:56px;text-align:center;padding:6px}
+.tot{display:flex;justify-content:space-between;font-size:15px;padding:4px 0}
+.tot.big{font-size:19px;font-weight:700}
+.mut{color:var(--mut);font-size:13px}
+.pill{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:600;color:#fff;background:var(--mut)}
+.p-Pendente{background:var(--warn);color:#222}.p-Pago,.p-Pago\ na\ 2ª\ cobrança{background:var(--ok)}
+.p-Pagou\ parcial{background:#2c7fb8}.p-Não\ pagou{background:var(--acc)}.p-Perda{background:var(--bad)}.p-Devolveu{background:#888}
+.filters{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
+.filters button{flex:none;border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 12px;font:inherit;font-size:14px}
+.filters button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.cli h4{margin:0 0 2px;font-size:17px}
+.cli .val{font-size:18px;font-weight:700}
+.late{border-left:5px solid var(--bad)}
+.today{border-left:5px solid var(--acc)}
+#map{height:calc(100vh - 220px);min-height:360px;border-radius:14px;z-index:1}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;margin:8px 0}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.stat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.stat div{background:#fff;border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:19px}
+.stat span{font-size:12px;color:var(--mut)}
+.modal{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center}
+.modal.on{display:flex}
+.modal .box{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:2000;font-size:14px;display:none;max-width:90%}
+.results{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:6px;background:#fff}
+.results div{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
+.results div:last-child{border:0}
+.empty{text-align:center;color:var(--mut);padding:24px 10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Rota Vestuário<small id="hdr">—</small></h1>
+  <button id="bSync">Sincronizar</button>
+  <button id="bCfg" aria-label="Configurações">⚙</button>
+</header>
+
+<main>
+<!-- NOVO PEDIDO -->
+<section id="s-pedido" class="on">
+  <h2>Novo pedido</h2>
+  <div class="card">
+    <div id="gps" class="gps no"><span class="dot"></span><span id="gpsTxt">Buscando localização…</span></div>
+    <div class="btns"><button class="btn sec sm" id="bGps">Atualizar GPS</button></div>
+    <label for="fCli">Nome da cliente *</label>
+    <input id="fCli" autocomplete="off">
+    <div class="row">
+      <div><label for="fTel">Telefone / WhatsApp</label><input id="fTel" inputmode="tel"></div>
+      <div><label for="fCid">Cidade</label><input id="fCid"></div>
+    </div>
+    <div class="row">
+      <div><label for="fBai">Bairro</label><input id="fBai"></div>
+      <div><label for="fEnd">Rua e número</label><input id="fEnd"></div>
+    </div>
+    <label for="fRef">Ponto de referência</label>
+    <input id="fRef">
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Produtos</h3>
+    <input id="fBusca" placeholder="Buscar produto (nome ou código)" autocomplete="off">
+    <div id="resBusca" class="results" style="display:none"></div>
+    <div id="itens"></div>
+    <div id="totais"></div>
+  </div>
+  <div class="card">
+    <div class="row">
+      <div><label for="fVenc">Data da cobrança</label><input id="fVenc" type="date"></div>
+      <div><label for="fEnt">Entrada paga agora (R$)</label><input id="fEnt" inputmode="decimal" placeholder="0,00"></div>
+    </div>
+    <label for="fObs">Observações</label>
+    <textarea id="fObs"></textarea>
+    <div class="btns"><button class="btn acc full" id="bSalvar">Salvar pedido</button></div>
+  </div>
+</section>
+
+<!-- COBRANÇA -->
+<section id="s-cobranca">
+  <h2>Cobrança</h2>
+  <div class="stat" id="cobStat"></div>
+  <input id="cBusca" placeholder="Buscar cliente, cidade ou bairro" style="margin-bottom:8px">
+  <div class="filters" id="cFil"></div>
+  <div id="cLista"></div>
+</section>
+
+<!-- MAPA -->
+<section id="s-mapa">
+  <h2>Mapa das clientes</h2>
+  <div class="legend">
+    <span><i style="background:#d9a400"></i>A cobrar</span>
+    <span><i style="background:#c0392b"></i>Atrasado</span>
+    <span><i style="background:#e07a2f"></i>2ª cobrança</span>
+    <span><i style="background:#2e8b57"></i>Pago</span>
+  </div>
+  <div id="map"></div>
+  <p class="mut" id="mapInfo"></p>
+</section>
+
+<!-- GASTOS -->
+<section id="s-gastos">
+  <h2>Gastos da rota</h2>
+  <div class="card">
+    <div class="row">
+      <div><label for="gData">Data</label><input id="gData" type="date"></div>
+      <div><label for="gVal">Valor (R$) *</label><input id="gVal" inputmode="decimal"></div>
+    </div>
+    <label for="gCat">Categoria</label>
+    <select id="gCat"><option>Combustível</option><option>Hospedagem</option><option>Alimentação</option><option>Pedágio</option><option>Manutenção do carro</option><option>Frete / transporte</option><option>Outros</option></select>
+    <div class="row">
+      <div><label for="gDesc">Descrição</label><input id="gDesc"></div>
+      <div><label for="gPor">Pago por</label><input id="gPor"></div>
+    </div>
+    <div class="btns"><button class="btn full" id="bGasto">Lançar gasto</button></div>
+  </div>
+  <div id="gLista"></div>
+</section>
+
+<!-- ESTOQUE -->
+<section id="s-estoque">
+  <h2>Estoque da rota</h2>
+  <div class="stat" id="eStat"></div>
+  <div class="card">
+    <p class="mut" style="margin:0 0 8px">Antes de sair, marque quanto de cada produto vai na rota. O app desconta o que for vendido.</p>
+    <div class="btns">
+      <button class="btn sec sm" id="bLevarTudo">Levar todo o estoque</button>
+      <button class="btn sec sm" id="bZerar">Zerar carga</button>
+    </div>
+  </div>
+  <input id="eBusca" placeholder="Buscar produto" style="margin-bottom:8px">
+  <div class="card" id="eLista"></div>
+</section>
+</main>
+
+<nav id="nav">
+  <button data-s="pedido" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Pedido</button>
+  <button data-s="cobranca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg>Cobrança</button>
+  <button data-s="mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Mapa</button>
+  <button data-s="gastos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Gastos</button>
+  <button data-s="estoque"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/></svg>Estoque</button>
+</nav>
+
+<div class="modal" id="modal"><div class="box" id="mbox"></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="fileIn" accept=".json,application/json" style="display:none">
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
