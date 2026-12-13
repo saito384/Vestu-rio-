@@ -674,44 +674,42 @@ function modalPagamento(p, st){
     <b>${esc(p.cliente)}</b><div class="mut">Saldo sugerido: ${brl(saldo)}</div>
     <div class="opt" data-o="Dinheiro"><button><span class="ic">💵</span><span><b>Dinheiro</b><small>Recebido na hora, em mãos</small></span></button>
       <div class="bd"><label>Valor recebido (R$)</label><input id="lpVD" inputmode="decimal" value="${fmt(v0)}"><div class="tot" id="lpTroco"></div><button class="btn ok full" data-ok="Dinheiro">Confirmar dinheiro</button></div></div>
-    <div class="opt" data-o="Pix"><button><span class="ic">▦</span><span><b>Pix</b><small>QR Code na hora ou código copia e cola</small></span></button>
+    <div class="opt" data-o="IP"><button><span class="ic">💳</span><span><b>Cartão de crédito · até 12x</b><small>Pela InfinitePay. Confirma sozinho quando o pagamento passar</small></span></button>
+      <div class="bd"><label>Valor a cobrar (R$)</label><input id="lpVI" inputmode="decimal" value="${fmt(v0)}"><div class="mut">No parcelado, os juros são pagos pela cliente.</div><button class="btn ok full" id="lpIP" style="margin-top:10px">Gerar cobrança no cartão</button></div></div>
+    <div class="opt" data-o="Pix"><button><span class="ic">▦</span><span><b>Pix</b><small>Cai na conta da empresa (InfinitePay)</small></span></button>
       <div class="bd"><label>Valor do Pix (R$)</label><input id="lpVP" inputmode="decimal" value="${fmt(v0)}">
-        <div class="btns"><button class="btn sec sm" id="lpQr">▦ Mostrar QR Code</button><button class="btn sec sm" id="lpCp">📎 ${cp?'✅ Comprovante anexado':'Anexar comprovante'}</button></div>
-        <div class="btns"><button class="btn ok full" data-ok="Pix">Confirmar Pix recebido</button></div></div></div>
-    <div class="opt" data-o="IP"><button><span class="ic">💠</span><span><b>InfinitePay · Pix ou cartão até 12x</b><small>Gera link e QR Code. O app confirma sozinho quando o dinheiro cair</small></span></button>
-      <div class="bd"><label>Valor a cobrar (R$)</label><input id="lpVI" inputmode="decimal" value="${fmt(v0)}"><div class="mut">No parcelado, os juros são pagos pela cliente.</div><button class="btn ok full" id="lpIP" style="margin-top:10px">Gerar cobrança</button></div></div>
-    <div class="opt" data-o="Cartão"><button><span class="ic">💳</span><span><b>Cartão</b><small>Só se o vendedor tiver maquininha própria</small></span></button>
-      <div class="bd"><div class="seg" id="lpCt"><button data-c="Cartão de débito" class="on">Débito</button><button data-c="Cartão de crédito">Crédito</button></div>
-        <label>Valor (R$)</label><input id="lpVC" inputmode="decimal" value="${fmt(v0)}"><button class="btn ok full" data-ok="Cartão" style="margin-top:10px">Confirmar cartão</button></div></div>`);
+        <button class="btn ok full" id="lpPixAuto" style="margin-top:10px">Gerar Pix com confirmação automática</button>
+        <div class="mut" style="margin-top:12px">Sem internet ou se preferir, use a chave Pix direto e anexe o comprovante:</div>
+        <div class="btns"><button class="btn sec sm" id="lpQr">▦ QR da chave Pix</button><button class="btn sec sm" id="lpCp">📎 ${cp?'✅ Comprovante anexado':'Anexar comprovante'}</button></div>
+        <div class="btns"><button class="btn sec full" data-ok="Pix">Confirmar Pix (chave direta)</button></div></div></div>`);
   const abrir = o => { aberto = o; document.querySelectorAll('#mbox .opt').forEach(x => x.classList.toggle('on', x.dataset.o === o)); };
   document.querySelectorAll('#mbox .opt>button').forEach(b => b.onclick = () => abrir(b.parentElement.dataset.o));
   abrir(aberto);
   const troco = () => { const v = r2(num($('#lpVD').value)); $('#lpTroco').innerHTML = v > saldo + 0.009 ? `<span>Troco</span><b>${brl(r2(v - saldo))}</b>` : v < saldo - 0.009 && v > 0 ? `<span>Fica faltando</span><b style="color:var(--bad)">${brl(r2(saldo - v))}</b>` : ''; };
   $('#lpVD').oninput = troco; troco();
-  let cartao = 'Cartão de débito';
-  $('#lpCt').onclick = e => { const c = e.target.dataset.c; if (!c) return; cartao = c; $('#lpCt').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === c)); };
   $('#lpX').onclick = fecharModal;
   $('#lpQr').onclick = () => { const v = r2(num($('#lpVP').value)); modalPix(p, v).then(() => { const x = $('#pxX'); if (x) { x.textContent = 'Voltar ao pagamento'; x.onclick = () => modalPagamento(p, {aberto:'Pix', cp, valor:v}); } }); };
   $('#lpCp').onclick = async () => { const r = await escolherComprovante(p); if (r) { cp = r; $('#lpCp').textContent = '📎 ✅ Comprovante anexado'; } };
-  $('#lpIP').onclick = async () => {
-    const v = r2(num($('#lpVI').value));
+  const gerarIP = async (v, b, rotulo) => {
     if (v < 1) { toast('Valor mínimo R$ 1,00'); return; }
     if (v > saldo + 0.009) { toast('Valor maior que o saldo.'); return; }
     if (!nuvemOk()) { toast('Ligue a sincronização da nuvem (⚙) para usar a InfinitePay.'); return; }
     if (!navigator.onLine) { toast('Precisa de internet para gerar a cobrança.'); return; }
-    const b = $('#lpIP'); b.disabled = true; b.textContent = 'Gerando…';
+    b.disabled = true; b.textContent = 'Gerando…';
     try {
       const j = await chamarNuvem('POST', {vendedor: D.cfg.vendedor, cobrarIP: {pedidoId: p.id, numero: p.numero, cliente: p.cliente, valor: v}});
       if (!j.ok) throw new Error(j.erro || 'erro');
       if (!linkIPValido(j.cobranca?.url)) throw new Error('Link bloqueado: não é da InfinitePay.');
       D.ipCob[j.cobranca.order_nsu] = j.cobranca; gravarLocal();
       modalCobrancaIP(p, j.cobranca);
-    } catch(e){ b.disabled = false; b.textContent = 'Gerar cobrança'; toast(String(e.message) === 'senha' ? 'Senha da nuvem errada.' : String(e.message || 'Não consegui gerar.')); }
+    } catch(e){ b.disabled = false; b.textContent = rotulo; toast(String(e.message) === 'senha' ? 'Senha da nuvem errada.' : String(e.message || 'Não consegui gerar.')); }
   };
+  $('#lpIP').onclick = () => gerarIP(r2(num($('#lpVI').value)), $('#lpIP'), 'Gerar cobrança no cartão');
+  $('#lpPixAuto').onclick = () => gerarIP(r2(num($('#lpVP').value)), $('#lpPixAuto'), 'Gerar Pix com confirmação automática');
   document.querySelectorAll('#mbox [data-ok]').forEach(b => b.onclick = () => {
     const o = b.dataset.ok;
-    const forma = o === 'Cartão' ? cartao : o;
-    let v = r2(num($(o === 'Dinheiro' ? '#lpVD' : o === 'Pix' ? '#lpVP' : '#lpVC').value));
+    const forma = o;
+    let v = r2(num($(o === 'Dinheiro' ? '#lpVD' : '#lpVP').value));
     if (v <= 0) { toast('Valor inválido'); return; }
     let tr = 0; if (v > saldo) { if (o !== 'Dinheiro') { toast('Valor maior que o saldo.'); return; } tr = r2(v - saldo); v = saldo; }
     const segunda = p.status === 'Não pagou';
@@ -729,7 +727,7 @@ async function modalCobrancaIP(p, c){
   if (!linkIPValido(c.url)) { toast('Link bloqueado: não é da InfinitePay.'); return; }
   try { await carregarJs(QRLIB); } catch(e){}
   const img = qrDataUrl(c.url), n = waNum(p.telefone);
-  const msg = `Olá, ${p.cliente.split(' ')[0]}! Segue o link para pagar ${brl(c.valor)} (pedido ${p.numero||''}) por Pix ou cartão em até 12x. O recebedor é ${CONTA.titular}:\n${c.url}`;
+  const msg = `Olá, ${p.cliente.split(' ')[0]}! Segue o link para pagar ${brl(c.valor)} (pedido ${p.numero||''}) no Pix ou no cartão em até 12x. O recebedor é ${CONTA.titular}:\n${c.url}`;
   ipAberto = c.order_nsu;
   abrirModal(`<div class="mH">💠 Cobrança InfinitePay<button id="ipX">×</button></div>
     <div class="tot big"><span>${esc(p.cliente)}</span><span>${brl(c.valor)}</span></div>
