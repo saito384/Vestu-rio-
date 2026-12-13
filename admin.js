@@ -37,21 +37,30 @@ async function api(metodo, dados){
 async function gravar(itens){
   const j = await api('POST', {itens});
   if (!j.ok) throw new Error(j.erro || 'erro');
-  await carregar(); 
+  await carregar();
 }
 
 /* ---------- login ---------- */
-function telaLogin(msg){
+function linkDoApp(){ try { return (JSON.parse(localStorage.getItem('rotaVestuario.v1')) || {}).cfg?.nuvemUrl || ''; } catch(e){ return ''; } }
+function telaLogin(msg, mostrarLink){
+  const url = C.url || linkDoApp();
+  const pedeLink = mostrarLink || !url;
   $('#app').innerHTML = `<div class="login card"><h2>Painel do admin</h2>
-    <p class="mut">Use o mesmo link da nuvem do app e a <b>senha de admin</b> (está no código da planilha, em SENHA_ADMIN).</p>
-    <label>Link da nuvem</label><input id="lU" value="${esc(C.url||'')}" placeholder="https://script.google.com/macros/s/…/exec">
-    <label>Senha de admin</label><input id="lS" type="password" value="${esc(C.senha||'')}">
+    ${pedeLink ? `<p class="mut">Cole o link da nuvem (o que termina em /exec). Se o app de vendas já estiver configurado neste celular, ele é preenchido sozinho.</p>
+    <label>Link da nuvem</label><input id="lU" value="${esc(url)}" placeholder="https://script.google.com/macros/s/…/exec">`
+    : `<p class="mut">Digite a senha de admin para entrar.</p>`}
+    <label>Senha</label><input id="lS" type="password" inputmode="text" autocomplete="current-password" value="">
     ${msg?`<p style="color:var(--bad)">${esc(msg)}</p>`:''}
-    <div class="btns"><button class="btn" id="lOk">Entrar</button></div></div>`;
+    <div class="btns"><button class="btn" id="lOk">Entrar</button></div>
+    ${pedeLink ? '' : '<p class="mut" style="margin-top:14px"><a href="#" id="lTroca">Usar outro link da nuvem</a></p>'}</div>`;
+  if ($('#lTroca')) $('#lTroca').onclick = e => { e.preventDefault(); telaLogin('', true); };
+  $('#lS').focus();
+  $('#lS').onkeydown = e => { if (e.key === 'Enter') $('#lOk').click(); };
   $('#lOk').onclick = async () => {
-    C.url = $('#lU').value.trim(); C.senha = $('#lS').value.trim();
-    try { const j = await api('GET', {desde:'9999'}); if (!j.ok) return telaLogin(j.erro === 'senha' ? 'Senha errada.' : 'Erro na nuvem.'); if (j.nivel !== 'admin') return telaLogin('Essa é a senha da equipe. Use a senha de admin.'); salvarC(); iniciar(); }
-    catch(e){ telaLogin('Não consegui conectar. Confira o link.'); }
+    C.url = pedeLink ? $('#lU').value.trim() : url; C.senha = $('#lS').value.trim();
+    if (!C.url) return telaLogin('Cole o link da nuvem.', true);
+    try { const j = await api('GET', {desde:'9999'}); if (!j.ok) return telaLogin(j.erro === 'senha' ? 'Senha errada.' : 'Erro na nuvem.', pedeLink); if (j.nivel !== 'admin') return telaLogin('Essa é a senha da equipe. Use a senha de admin.', pedeLink); salvarC(); iniciar(); }
+    catch(e){ telaLogin('Não consegui conectar. Confira o link.', true); }
   };
 }
 
