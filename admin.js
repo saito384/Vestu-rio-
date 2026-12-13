@@ -96,8 +96,8 @@ function pagamentos(){ // todos os pagamentos com origem
 }
 function caixa(v){
   const pg = pagamentos().filter(x => x.quem === v);
-  const din = r2(pg.filter(x => x.forma === 'Dinheiro').reduce((s,x)=>s+x.valor,0));
-  const cart = r2(pg.filter(x => x.forma.startsWith('Cartão')).reduce((s,x)=>s+x.valor,0));
+  const din = r2(pg.filter(x => x.forma === 'Dinheiro' && !x.via).reduce((s,x)=>s+x.valor,0));
+  const cart = r2(pg.filter(x => x.forma.startsWith('Cartão') && !x.via).reduce((s,x)=>s+x.valor,0));
   const pix = r2(pg.filter(x => x.forma === 'Pix').reduce((s,x)=>s+x.valor,0));
   const gas = r2(DB.gastos.filter(g => (g.pagoPor || g.vendedor) === v).reduce((s,g)=>s+g.valor,0));
   const deps = DB.depositos.filter(d => d.vendedor === v);
@@ -196,7 +196,7 @@ function rCaixa(){
 
 function rPix(){
   const lista = pagamentos().filter(x => x.forma === 'Pix' && String(x.data).slice(0,7) === mes).sort((a,b)=>String(b.data).localeCompare(a.data));
-  const conf = x => !!(DB.conferencias[x.cid] && DB.conferencias[x.cid].conferido);
+  const conf = x => !!(x.verificado || (DB.conferencias[x.cid] && DB.conferencias[x.cid].conferido));
   const tot = r2(lista.reduce((s,x)=>s+x.valor,0)), totConf = r2(lista.filter(conf).reduce((s,x)=>s+x.valor,0));
   const semCp = lista.filter(x => !x.comprovante).length;
   $('#s-pix').innerHTML = `<h2>Pix · ${nomeMes(mes)}</h2>
@@ -206,7 +206,7 @@ function rPix(){
       <div class="kpi ${semCp?'neg':''}"><span>Sem comprovante</span><b>${semCp}</b></div></div>
     <div class="card">${lista.length ? tabela(['Data','Cliente','Vendedor','$Valor','Comprovante',''], lista.map(x=>`<tr class="${x.comprovante?'':'late'}"><td>${fmtData(x.data)}</td><td>${esc(x.ped.cliente)}<div class="mut">${esc(x.ped.numero||'')}</div></td><td>${esc(x.quem)}</td><td class="n">${brl(x.valor)}</td>
       <td>${x.comprovante ? (x.comprovante.url ? `<a target="_blank" rel="noopener" href="${esc(x.comprovante.url)}">ver</a>` : '<span class="mut">enviando…</span>') : '<span class="pill bad">sem</span>'}</td>
-      <td class="n">${conf(x)?'<span class="pill ok">conferido</span>':`<button class="btn okb sm" data-cf="${esc(x.cid)}">Conferi</button>`}</td></tr>`)) : '<p class="mut">Nenhum Pix lançado neste mês.</p>'}</div>`;
+      <td class="n">${x.verificado?'<span class="pill ok">🔒 InfinitePay</span>':conf(x)?'<span class="pill ok">conferido</span>':`<button class="btn okb sm" data-cf="${esc(x.cid)}">Conferi</button>`}</td></tr>`)) : '<p class="mut">Nenhum Pix lançado neste mês.</p>'}</div>`;
   document.querySelectorAll('[data-cf]').forEach(b => b.onclick = async () => {
     b.disabled = true; const agora = new Date().toISOString();
     try { await gravar([{tipo:'conferencia', id:b.dataset.cf, alterado:agora, dados:{conferido:true, em:agora}}]); toast('Pix conferido'); }
