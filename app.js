@@ -194,8 +194,110 @@ $('#itens').addEventListener('change', e => {
   if (!v) carrinho.splice(k,1); else carrinho[k].qtd = v;
   renderCarrinho();
 });
+/* ---------- cadastro da cliente ---------- */
+let fotoCli = null, contatosF = [], posCli = null;
+const soDig = s => String(s||'').replace(/\D/g,'');
+const mascCpf = s => { const d = soDig(s).slice(0,11); return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2'); };
+const mascTel = s => { const d = soDig(s).slice(0,11); if (d.length <= 2) return d; if (d.length <= 6) return `(${d.slice(0,2)}) ${d.slice(2)}`; if (d.length <= 10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`; return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`; };
+const CORES = ['#c0563b','#2c7fb8','#7a5195','#2e8b57','#d17a00','#0f6e6e','#b03a6e','#5a6b2f'];
+const iniciais = n => { const w = String(n||'').trim().split(/\s+/).filter(Boolean); return ((w[0]||'?')[0] + (w.length>1 ? w[w.length-1][0] : '')).toUpperCase(); };
+const corNome = n => CORES[[...String(n||'')].reduce((a,c)=>a+c.charCodeAt(0),0) % CORES.length];
+function avatar(nome, foto, cls=''){ return `<span class="avC ${cls}" style="--c:${corNome(nome)}">${foto?.thumb ? `<img src="${foto.thumb}" alt="">` : esc(iniciais(nome))}</span>`; }
+const chaveCli = p => soDig(p.cpf) || (String(p.cliente||'').trim().toLowerCase() + '|' + soDig(p.telefone));
+function clientesConhecidos(){
+  const m = new Map();
+  for (const p of D.pedidos.slice().sort((a,b)=>(a.criado||'').localeCompare(b.criado||''))) {
+    if (!p.cliente) continue;
+    const k = chaveCli(p), c = m.get(k) || {pedidos:0, aberto:0, perda:0};
+    c.ult = p; c.pedidos++; if (emAberto(p)) c.aberto = r2(c.aberto + falta(p)); if (p.status === 'Perda') c.perda = r2(c.perda + falta(p));
+    if (p.foto && !c.foto) c.foto = p.foto; if (p.foto) c.foto = p.foto;
+    m.set(k, c);
+  }
+  return [...m.values()];
+}
+function avisoCliente(c){
+  if (!c) { $('#fAviso').innerHTML = ''; return; }
+  const v = c.ult.vendedor ? ` · última venda com ${esc(c.ult.vendedor)}` : '';
+  $('#fAviso').innerHTML = c.perda || c.aberto
+    ? `<div class="aviso bad"><b>Atenção:</b> ${c.perda ? `ficou devendo ${brl(c.perda)} (perda)` : ''}${c.perda && c.aberto ? ' e ' : ''}${c.aberto ? `tem ${brl(c.aberto)} em aberto` : ''}. ${c.pedidos} pedido(s) no sistema${v}.</div>`
+    : `<div class="aviso ok">Cliente conhecida: ${c.pedidos} pedido(s), tudo pago${v}.</div>`;
+}
+function desenharFotoCad(){
+  const nome = $('#fCli').value.trim();
+  $('#fNomePrev').textContent = nome || 'Nova cliente';
+  $('#fFotoImg').innerHTML = fotoCli?.thumb ? `<img src="${fotoCli.thumb}" alt="">` : (nome ? esc(iniciais(nome)) : '');
+}
+function desenharContatos(){
+  $('#fContatos').innerHTML = contatosF.map((c,k)=>`<div class="contL"><select data-cd="${k}">${['Pessoal','Filho(a)','Marido / esposa','Mãe / pai','Irmão(ã)','Vizinho(a)','Trabalho','Outro'].map(o=>`<option ${o===c.desc?'selected':''}>${o}</option>`).join('')}</select><input data-cn="${k}" inputmode="tel" placeholder="(67) 99999-9999" value="${esc(c.numero)}"><button type="button" class="btn sec sm" data-cx="${k}">✕</button></div>`).join('');
+}
+$('#fContatos').addEventListener('input', e => { const k = e.target.dataset.cn; if (k == null) return; e.target.value = mascTel(e.target.value); contatosF[+k].numero = e.target.value; });
+$('#fContatos').addEventListener('change', e => { const k = e.target.dataset.cd; if (k != null) contatosF[+k].desc = e.target.value; });
+$('#fContatos').addEventListener('click', e => { const k = e.target.dataset.cx; if (k != null) { contatosF.splice(+k,1); desenharContatos(); } });
+$('#bNovoCont').addEventListener('click', () => { contatosF.push({desc:'Filho(a)', numero:''}); desenharContatos(); });
+$('#fCli').addEventListener('input', desenharFotoCad);
+$('#fTel').addEventListener('input', e => { e.target.value = mascTel(e.target.value); });
+$('#fCep').addEventListener('input', e => { const d = soDig(e.target.value).slice(0,8); e.target.value = d.length > 5 ? d.slice(0,5)+'-'+d.slice(5) : d; if (d.length === 8) buscarCep(); });
+$('#bCep').addEventListener('click', () => buscarCep(true));
+async function buscarCep(manual){
+  const d = soDig($('#fCep').value); if (d.length !== 8) { if (manual) toast('CEP com 8 números'); return; }
+  try { const r = await fetch(`https://viacep.com.br/ws/${d}/json/`); const j = await r.json(); if (j.erro) throw 0;
+    if (j.logradouro) $('#fEnd').value = j.logradouro; if (j.bairro) $('#fBai').value = j.bairro; if (j.localidade) $('#fCid').value = `${j.localidade}/${j.uf}`; $('#fNum').focus(); }
+  catch(e){ if (manual) toast('Não achei esse CEP (ou está sem internet).'); }
+}
+$('#fCpf').addEventListener('input', e => {
+  e.target.value = mascCpf(e.target.value);
+  const d = soDig(e.target.value);
+  if (d.length !== 11) { avisoCliente(null); return; }
+  const c = clientesConhecidos().find(x => soDig(x.ult.cpf) === d);
+  if (c && !$('#fCli').value.trim()) { preencherCliente(c); toast('Cliente já cadastrada: dados preenchidos'); }
+  else avisoCliente(c);
+});
+function preencherCliente(c){
+  const p = c.ult;
+  $('#fCpf').value = p.cpf || ''; $('#fCli').value = p.cliente || ''; $('#fNasc').value = p.nascimento || ''; $('#fInd').value = p.indicacao || '';
+  $('#fEndTipo').value = p.end?.tipo || 'Casa'; $('#fCep').value = p.end?.cep || '';
+  $('#fEnd').value = p.end ? p.end.rua : (p.endereco || ''); $('#fNum').value = p.end?.num || ''; $('#fComp').value = p.end?.comp || '';
+  $('#fBai').value = p.bairro || ''; if (p.cidade) $('#fCid').value = p.cidade; $('#fRef').value = p.referencia || ''; $('#fTel').value = p.telefone || '';
+  contatosF = (p.contatos || []).map(x => ({...x})); fotoCli = c.foto || null;
+  posCli = p.lat != null ? {lat:p.lat, lng:p.lng} : null;
+  desenharContatos(); desenharFotoCad(); avisoCliente(c);
+}
+$('#bBuscaCli').addEventListener('click', () => {
+  abrirModal(`<h3>Buscar cliente</h3><input id="bcQ" placeholder="Nome, CPF ou telefone" autocomplete="off"><div id="bcL" style="margin-top:8px"></div><div class="btns"><button class="btn sec" id="bcX">Fechar</button></div>`);
+  const todos = clientesConhecidos().sort((a,b)=>a.ult.cliente.localeCompare(b.ult.cliente));
+  const draw = () => {
+    const q = $('#bcQ').value.trim().toLowerCase(), qd = soDig(q);
+    const l = todos.filter(c => !q || c.ult.cliente.toLowerCase().includes(q) || (qd && (soDig(c.ult.cpf).includes(qd) || soDig(c.ult.telefone).includes(qd)))).slice(0,40);
+    $('#bcL').innerHTML = l.length ? l.map((c,k)=>`<button class="cliBox" data-k="${todos.indexOf(c)}">${avatar(c.ult.cliente, c.foto)}<span style="flex:1"><b>${esc(c.ult.cliente)}</b><small>${esc([c.ult.cpf && 'CPF '+c.ult.cpf, c.ult.bairro, c.ult.cidade].filter(Boolean).join(' · '))}</small>${c.aberto||c.perda?`<em style="color:var(--bad)">deve ${brl(r2(c.aberto+c.perda))}</em>`:''}</span></button>`).join('') : '<p class="empty">Nenhuma cliente encontrada.</p>';
+  };
+  $('#bcQ').oninput = draw; draw(); $('#bcQ').focus();
+  $('#bcL').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; preencherCliente(todos[+b.dataset.k]); fecharModal(); };
+  $('#bcX').onclick = fecharModal;
+});
+$('#fFotoBtn').addEventListener('click', () => modalFoto(fotoCli, f => { fotoCli = f; desenharFotoCad(); }, $('#fCli').value.trim() || 'cliente'));
+function modalFoto(atual, aoMudar, nome, voltar){
+  abrirModal(`<h3>Foto da cliente</h3>${atual?.thumb ? `<img src="${atual.thumb}" style="display:block;width:140px;height:140px;object-fit:cover;border-radius:50%;margin:6px auto">` : ''}
+    <div class="btns"><button class="btn acc full" id="ftCam">📷 Tirar foto</button><button class="btn sec full" id="ftGal">🖼 Escolher da galeria</button>${atual?'<button class="btn sec full" id="ftVer">Ver foto grande</button><button class="btn bad full" id="ftDel">Remover foto</button>':''}<button class="btn sec full" id="ftX">Cancelar</button></div>`);
+  const pega = async cam => { const f = await novaFoto(cam, nome); if (f) { aoMudar(f); voltar ? voltar() : fecharModal(); toast('Foto salva'); } };
+  $('#ftCam').onclick = () => pega(true); $('#ftGal').onclick = () => pega(false);
+  $('#ftX').onclick = () => voltar ? voltar() : fecharModal();
+  if ($('#ftDel')) $('#ftDel').onclick = () => { aoMudar(null); voltar ? voltar() : fecharModal(); };
+  if ($('#ftVer')) $('#ftVer').onclick = () => verImagem(atual, () => modalFoto(atual, aoMudar, nome, voltar), 'Foto da cliente');
+}
+async function novaFoto(camera, nome){
+  const f = await escolherArquivo(camera ? 'environment' : ''); if (!f) return null;
+  try {
+    const thumb = await reduzirImagem(f, 160, 0.7), full = await reduzirImagem(f, 1000, 0.75);
+    const id = 'ft' + uid(), arq = `${String(nome).replace(/[^\wÀ-ú ]/g,'').trim().replace(/\s+/g,'_')}_${hoje()}_${id}.jpg`;
+    await idb.put({id, nome: arq, dataUrl: full, pasta: 'Fotos clientes'});
+    agendarNuvem(3000);
+    return {id, nome: arq, thumb, url: null};
+  } catch(e){ toast('Não consegui ler essa foto.'); return null; }
+}
 function limparPedido(){
-  ['#fCli','#fCpf','#fNasc','#fTel','#fBai','#fEnd','#fRef','#fObs','#fEnt'].forEach(s => $(s).value='');
+  ['#fCli','#fCpf','#fNasc','#fInd','#fCep','#fEnd','#fNum','#fComp','#fTel','#fBai','#fRef','#fObs','#fEnt'].forEach(s => $(s).value='');
+  $('#fEndTipo').value = 'Casa'; fotoCli = null; contatosF = []; posCli = null;
+  desenharContatos(); desenharFotoCad(); avisoCliente(null);
   carrinho = []; renderCarrinho();
   $('#fVenc').value = semAtual().cobrar || somaDias(hoje(), PRAZO);
   pegarGps();
@@ -206,20 +308,26 @@ $('#bSalvar').addEventListener('click', () => {
   if (!cli) { toast('Coloque o nome da cliente.'); $('#fCli').focus(); return; }
   if (!carrinho.length) { toast('Adicione pelo menos um produto.'); return; }
   if (carrinho.some(i => !i.preco)) { toast('Tem produto sem preço. Toque no preço para definir.'); return; }
-  const salvar = () => {
+  const salvar = (local) => {
     const tot = r2(carrinho.reduce((a,i)=>a+i.qtd*i.preco,0));
     const ent = r2(num($('#fEnt').value));
+    const rua = $('#fEnd').value.trim(), nEnd = $('#fNum').value.trim(), comp = $('#fComp').value.trim();
     const p = {
       id: uid(), criado: new Date().toISOString(), hora: new Date().toTimeString().slice(0,5), data: hoje(), rota: D.cfg.rota, vendedor: D.cfg.vendedor, semana: D.cfg.semana, semanaNome: semAtual().nome,
-      numero: numeroPedido(), cliente: cli, cpf: $('#fCpf').value.trim(), nascimento: $('#fNasc').value, telefone: $('#fTel').value.trim(), cidade: $('#fCid').value.trim(), bairro: $('#fBai').value.trim(),
-      endereco: $('#fEnd').value.trim(), referencia: $('#fRef').value.trim(),
-      lat: pos?.lat ?? null, lng: pos?.lng ?? null, precisaoGps: pos?.prec ?? null,
+      numero: numeroPedido(), cliente: cli, cpf: $('#fCpf').value.trim(), nascimento: $('#fNasc').value, indicacao: $('#fInd').value.trim(),
+      telefone: $('#fTel').value.trim(), contatos: contatosF.filter(c => soDig(c.numero)).map(c => ({...c})),
+      cidade: $('#fCid').value.trim(), bairro: $('#fBai').value.trim(),
+      endereco: [rua, nEnd].filter(Boolean).join(', ') + (comp ? ' - ' + comp : ''), referencia: $('#fRef').value.trim(),
+      end: {tipo: $('#fEndTipo').value, cep: $('#fCep').value.trim(), rua, num: nEnd, comp},
+      foto: fotoCli ? {...fotoCli} : null,
+      lat: local?.lat ?? null, lng: local?.lng ?? null, precisaoGps: local?.prec ?? null,
       itens: carrinho.map(i => ({...i})), totalTabela: tot, aReceber: r2(tot*(1-DESC)),
       entrada: ent, vencimento: $('#fVenc').value || semAtual().cobrar,
       tipo: $('#fTipo').value || 'uso',
       status: 'Pendente', recebido: ent, venc2: '', recebido2: 0, obs: $('#fObs').value.trim(),
       historico: ent ? [{data: hoje(), valor: ent, tipo: 'Entrada', forma: 'Dinheiro', por: D.cfg.vendedor}] : [], alterado: new Date().toISOString()
     };
+    if (p.foto && !p.foto.url) { const nm = `${cli.replace(/[^\wÀ-ú ]/g,'').trim().replace(/\s+/g,'_')}_${soDig(p.cpf) || 'sem-cpf'}_${p.foto.id}.jpg`; p.foto.nome = nm; idb.get(p.foto.id).then(r => { if (r && !r.url) { r.nome = nm; return idb.put(r); } }).catch(()=>{}); }
     D.pedidos.push(p); save();
     const cid = $('#fCid').value; limparPedido(); $('#fCid').value = cid;  // mantém a cidade
     abrirModal(`<h3>Pedido ${esc(p.numero)} salvo!</h3><p class="mut">${esc(p.cliente)} · a receber ${brl(p.aReceber)} em ${fmtData(p.vencimento)}</p>
@@ -228,11 +336,12 @@ $('#bSalvar').addEventListener('click', () => {
     $('#mWa').onclick = () => enviarWhats(p);
     $('#mX').onclick = fecharModal;
   };
+  if (!pos && posCli) { salvar(posCli); return; }
   if (!pos) {
     abrirModal(`<h3>Salvar sem localização?</h3><p>O GPS ainda não pegou a posição. Sem ela a cliente não aparece no mapa.</p><div class="btns"><button class="btn sec" id="mT">Tentar GPS de novo</button><button class="btn acc" id="mS">Salvar assim mesmo</button></div>`);
     $('#mT').onclick = () => { fecharModal(); pegarGps(); };
-    $('#mS').onclick = () => { fecharModal(); salvar(); };
-  } else salvar();
+    $('#mS').onclick = () => { fecharModal(); salvar(null); };
+  } else salvar(pos);
 });
 
 /* ---------- cobrança ---------- */
@@ -254,6 +363,15 @@ document.addEventListener('change', e => {
   if (e.target.matches('[data-fs]')) { fSem = e.target.value; telaAtual==='mapa' ? renderMapa() : renderCobranca(); }
 });
 const base = () => D.pedidos.filter(p => (!fVend || p.vendedor === fVend) && (!fSem || p.semana === fSem));
+function badge(p){
+  const h = hoje();
+  if (emAberto(p)) { if (p.status === 'Não pagou') return '<span class="bdg late">2ª cobrança</span>'; return vencAtual(p) < h ? '<span class="bdg late">Atrasado</span>' : '<span class="bdg">Falta cobrar</span>'; }
+  if (p.status === 'Perda') return '<span class="bdg late">Perda</span>';
+  if (p.status === 'Devolveu') return '<span class="bdg gray">Devolveu</span>';
+  return '<span class="bdg ok">Pago</span>';
+}
+const pecas = p => p.itens.reduce((a,i)=>a+i.qtd-(i.dev||0),0);
+const vendidoP = p => r2(p.itens.reduce((s,i)=>s+(i.qtd-(i.dev||0))*i.preco,0));
 function renderCobranca(){
   filtrosTopo('#cTopo');
   const h = hoje(), q = $('#cBusca').value.trim().toLowerCase();
@@ -271,196 +389,250 @@ function renderCobranca(){
   if (filtroCob==='segunda') l = l.filter(p => p.status === 'Não pagou');
   if (filtroCob==='pagos') l = l.filter(p => ['Pago','Pago na 2ª cobrança'].includes(p.status));
   if (filtroCob==='perdas') l = l.filter(p => p.status === 'Perda');
-  if (q) l = l.filter(p => [p.cliente,p.cidade,p.bairro,p.endereco].join(' ').toLowerCase().includes(q));
+  if (q) { const qd = soDig(q); l = l.filter(p => [p.cliente,p.cidade,p.bairro,p.endereco,p.numero].join(' ').toLowerCase().includes(q) || (qd.length > 3 && (soDig(p.cpf)+' '+soDig(p.telefone)).includes(qd))); }
   l.sort((a,b) => vencAtual(a).localeCompare(vencAtual(b)) || (a.cidade||'').localeCompare(b.cidade||'') || (a.bairro||'').localeCompare(b.bairro||''));
   $('#cLista').innerHTML = l.length ? l.map(p => {
     const v = vencAtual(p), cls = emAberto(p) ? (v < h ? 'late' : v === h ? 'today' : '') : '';
-    return `<div class="card cli ${cls}" data-id="${p.id}">
-      <div style="display:flex;justify-content:space-between;gap:8px;align-items:start">
-        <div><h4><span class="nomeLink" data-a="acerto">${esc(p.cliente)}</span>${p.tipo==='revenda'?'<span class="tag">Revenda</span>':''}</h4><div class="mut">${esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(' · ') || 'sem endereço')}</div><div class="mut">${esc(p.vendedor||'')}${p.semana?' · '+esc(nomeSem(p.semana)||p.semanaNome||''):''}</div></div>
-        <span class="pill p-${esc(p.status)}">${esc(p.status)}</span>
-      </div>
-      <div style="display:flex;justify-content:space-between;margin-top:8px;align-items:end">
-        <div class="mut">${p.venc2?'2ª cobrança em':'Cobrar em'} <b>${fmtData(p.venc2||v)}</b><br>${p.itens.reduce((a,i)=>a+i.qtd,0)} peça(s) · tabela ${brl(p.totalTabela)}</div>
-        <div class="val">${emAberto(p) || p.status==='Perda' ? brl(falta(p)) : brl((p.recebido||0)+(p.recebido2||0))}<div class="mut" style="text-align:right;font-weight:400">${emAberto(p)?'falta receber':p.status==='Perda'?'perdido':p.status==='Devolveu'?'devolvido':'recebido'}</div></div>
-      </div>
-      <div class="btns">
-        ${emAberto(p) ? `<button class="btn ok sm" data-a="receber">Receber</button><button class="btn bad sm" data-a="naopagou">Não pagou</button>` : ''}
-        ${botoesContato(p)}
-        <button class="btn sec sm" data-a="detalhe">Detalhes</button>
-      </div></div>`;
+    const deve = emAberto(p) || p.status === 'Perda';
+    return `<div class="acCard ${cls}" data-id="${p.id}">
+      ${avatar(p.cliente, p.foto)}
+      <div class="mid"><div class="nm">${esc(p.cliente)}${p.tipo==='revenda'?'<span class="tag">Revenda</span>':''}</div>
+        <div class="mut">Pedido ${esc(p.numero||'')} · ${pecas(p)} peça(s)${p.vendedor?' · '+esc(p.vendedor):''}</div>
+        <div class="mut">Vendido <b>${brl(vendidoP(p))}</b> · ${deve ? 'cobrar '+fmtData(v) : esc([p.bairro,p.cidade].filter(Boolean).join(', '))}</div></div>
+      <div class="rt"><div class="sv ${deve?'':'ok'}">${brl(deve ? falta(p) : (p.recebido||0)+(p.recebido2||0))}</div>${badge(p)}</div>
+      <button class="acMenu" data-a="menu" aria-label="Mais opções">⋮</button></div>`;
   }).join('') : '<p class="empty">Nenhuma cliente nesse filtro.</p>';
 }
 $('#cLista').addEventListener('click', e => {
-  const b = e.target.closest('[data-a]'); if (!b) return;
-  const p = D.pedidos.find(x => x.id === b.closest('[data-id]').dataset.id); if (!p) return;
-  if (b.dataset.a === 'acerto') modalAcerto(p);
-  if (b.dataset.a === 'receber') modalReceber(p);
-  if (b.dataset.a === 'naopagou') modalNaoPagou(p);
-  if (b.dataset.a === 'detalhe') modalDetalhe(p);
+  const c = e.target.closest('[data-id]'); if (!c) return;
+  const p = D.pedidos.find(x => x.id === c.dataset.id); if (!p) return;
+  if (e.target.closest('[data-a="menu"]')) menuAcerto(p); else telaAcerto(p);
 });
-function modalReceber(p){
-  abrirModal(`<h3>Receber de ${esc(p.cliente)}</h3>
-    <p class="mut">Total com desconto ${brl(p.aReceber)} · já pago ${brl((p.recebido||0)+(p.recebido2||0))}</p>
-    <label>Valor recebido agora (R$)</label><input id="mV" inputmode="decimal" value="${String(falta(p).toFixed(2)).replace('.',',')}">
-    <label>Forma de pagamento</label><select id="mF">${FORMAS.map(f=>`<option>${f}</option>`).join('')}</select>
-    <div id="mCpBox" style="display:none"><div class="btns"><button class="btn sec sm" id="mCp">📎 Anexar comprovante do Pix</button><span class="mut" id="mCpTxt"></span></div></div>
-    <p class="mut">Vai devolver peças? Toque no nome da cliente para fazer o acerto completo.</p>
-    <div class="btns"><button class="btn sec" id="mPix">QR Code / copia e cola Pix</button></div>
-    <div class="btns"><button class="btn ok" id="mOk">Confirmar</button><button class="btn sec" id="mX">Cancelar</button></div>`);
-  $('#mX').onclick = fecharModal;
-  $('#mPix').onclick = () => { const v = r2(num($('#mV').value)); const back = () => modalReceber(p); modalPix(p, v).then(()=>{ const x=$('#pxX'); if (x) x.onclick = back; }); };
-  let cp = null;
-  const mostraCp = () => { $('#mCpBox').style.display = $('#mF').value === 'Pix' ? 'block' : 'none'; };
-  $('#mF').onchange = mostraCp;
-  $('#mCp').onclick = async () => { const r = await escolherComprovante(p); if (r) { cp = r; $('#mCpTxt').textContent = '✅ comprovante anexado'; } };
-  $('#mOk').onclick = () => {
-    const v = r2(num($('#mV').value)); if (v <= 0) { toast('Valor inválido'); return; }
-    const segunda = p.status === 'Não pagou';
-    if (segunda) p.recebido2 = r2((p.recebido2||0)+v); else p.recebido = r2((p.recebido||0)+v);
-    p.historico.push({data: hoje(), valor: v, tipo: segunda ? '2ª cobrança' : 'Cobrança', forma: $('#mF').value, por: D.cfg.vendedor, ...($('#mF').value === 'Pix' && cp ? {comprovante: cp} : {})});
-    p.status = falta(p) <= 0.009 ? (segunda ? 'Pago na 2ª cobrança' : 'Pago') : (segunda ? 'Não pagou' : 'Pagou parcial');
-    p.alterado = new Date().toISOString(); save(); fecharModal(); telaAtual==='mapa' ? renderMapa() : renderCobranca(); toast('Recebimento lançado!');
-  };
+function menuAcerto(p){
+  const n = waNum(p.telefone);
+  abrirModal(`<h3>${esc(p.cliente)}</h3><div class="btns" style="flex-direction:column">
+    <button class="btn full" data-m="abrir">Abrir acerto</button>
+    ${emAberto(p)?'<button class="btn ok full" data-m="pagar">Lançar pagamento</button><button class="btn bad full" data-m="nao">Não pagou / remarcar</button>':''}
+    <button class="btn sec full" data-m="ped">Imprimir pedido (abertura)</button>
+    <button class="btn sec full" data-m="ac">Imprimir acerto</button>
+    ${n?`<a class="btn full" style="background:#25d366" target="_blank" rel="noopener" href="${esc(waLink(p))}">WhatsApp</a>`:''}
+    ${p.lat!=null?`<a class="btn sec full" target="_blank" rel="noopener" href="${mapsLink(p)}">Abrir no Google Maps</a><a class="btn sec full" target="_blank" rel="noopener" href="${wazeLink(p)}">Abrir no Waze</a>`:''}
+    <button class="btn sec full" data-m="det">Status / excluir pedido</button>
+    <button class="btn sec full" data-m="x">Cancelar</button></div>`);
+  $('#mbox').onclick = e => { const m = e.target.dataset.m; if (!m) return; $('#mbox').onclick = null;
+    if (m==='abrir') { fecharModal(); telaAcerto(p); } if (m==='pagar') { fecharModal(); telaAcerto(p); modalPagamento(p); }
+    if (m==='nao') modalNaoPagou(p); if (m==='ped') imprimir(p); if (m==='ac') imprimir(p,'acerto'); if (m==='det') modalDetalhe(p); if (m==='x') fecharModal(); };
 }
+function waNum(t){ let n = soDig(t); if (!n) return ''; if (!(n.startsWith('55') && n.length >= 12)) n = '55' + n; return n; }
 function modalNaoPagou(p){
   abrirModal(`<h3>${esc(p.cliente)} não pagou</h3>
     <p class="mut">Marque a data da 2ª cobrança. Se não for voltar, marque como perda.</p>
     <label>Data da 2ª cobrança</label><input id="mD" type="date" value="${p.venc2 || somaDias(hoje(), 30)}">
     <div class="btns"><button class="btn acc" id="m2">Agendar 2ª cobrança</button><button class="btn bad" id="mP">Marcar como perda</button><button class="btn sec" id="mX">Cancelar</button></div>`);
+  const fim = () => { p.alterado = new Date().toISOString(); save(); fecharModal(); redesenhar(p); };
   $('#mX').onclick = fecharModal;
-  $('#m2').onclick = () => { p.status='Não pagou'; p.venc2=$('#mD').value; p.historico.push({data:hoje(),valor:0,tipo:'Não pagou → 2ª cobrança '+fmtData(p.venc2)}); p.alterado=new Date().toISOString(); save(); fecharModal(); renderCobranca(); };
-  $('#mP').onclick = () => { p.status='Perda'; p.historico.push({data:hoje(),valor:0,tipo:'Perda'}); p.alterado=new Date().toISOString(); save(); fecharModal(); renderCobranca(); };
+  $('#m2').onclick = () => { p.status='Não pagou'; p.venc2=$('#mD').value; p.historico.push({data:hoje(),valor:0,tipo:'Não pagou → 2ª cobrança '+fmtData(p.venc2)}); fim(); };
+  $('#mP').onclick = () => { p.status='Perda'; p.historico.push({data:hoje(),valor:0,tipo:'Perda'}); fim(); };
 }
 function modalDetalhe(p){
-  abrirModal(`<h3>${esc(p.cliente)}</h3>
-    <p class="mut">${esc(p.telefone||'sem telefone')}<br>${esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(', '))}${p.referencia?'<br>Ref.: '+esc(p.referencia):''}</p>
+  abrirModal(`<h3>${esc(p.cliente)} · pedido ${esc(p.numero||'')}</h3>
     <p class="mut">Venda em ${fmtData(p.data)} · ${esc(p.rota)} · ${esc(p.vendedor)}</p>
-    ${p.itens.map(i=>`<div class="tot"><span>${i.qtd}× ${esc(i.nome)}${i.dev?` <span class="tag">devolveu ${i.dev}</span>`:''}</span><span>${brl((i.qtd-(i.dev||0))*i.preco)}</span></div>`).join('')}
-    <div class="tot big"><span>A receber (−30%)</span><span>${brl(p.aReceber)}</span></div>
-    ${p.historico.length?'<h3>Histórico</h3>'+p.historico.map((h,k)=>`<div class="tot"><span>${fmtData(h.data)} · ${esc(h.tipo)}${h.forma?' · '+esc(h.forma):''}${h.comprovante?` · <a href="#" data-cp="${k}">ver comprovante</a>`:''}</span><span>${h.valor?brl(h.valor):''}</span></div>`).join(''):''}
-    ${p.obs?`<p>${esc(p.obs)}</p>`:''}
-    <div class="btns">${botoesContato(p)}<button class="btn ok sm" id="mAc">Acerto / devolução</button>${emAberto(p)?'<button class="btn sec sm" id="mPix">Pix</button>':''}<button class="btn acc sm" id="mPr">Imprimir pedido</button><button class="btn sm" style="background:#25d366" id="mWa">PDF do pedido no WhatsApp</button>${p.acerto?'<button class="btn acc sm" id="mPrA">Imprimir acerto</button><button class="btn sm" style="background:#25d366" id="mWaA">PDF do acerto no WhatsApp</button>':''}</div>
     <label>Mudar status manualmente</label>
     <select id="mSt">${STATUS.map(s=>`<option ${s===p.status?'selected':''}>${s}</option>`).join('')}</select>
     <div class="btns"><button class="btn" id="mOk">Salvar</button><button class="btn sec" id="mX">Fechar</button><button class="btn bad sm" id="mDel">Excluir pedido</button></div>`);
   $('#mX').onclick = fecharModal;
-  $('#mPr').onclick = () => imprimir(p);
-  $('#mAc').onclick = () => modalAcerto(p);
-  document.querySelectorAll('[data-cp]').forEach(el => el.onclick = ev => { ev.preventDefault(); verComprovante(p.historico[+el.dataset.cp].comprovante, () => modalDetalhe(p)); });
-  if ($('#mPix')) $('#mPix').onclick = () => modalPix(p, falta(p));
-  if ($('#mPrA')) $('#mPrA').onclick = () => imprimir(p, 'acerto');
-  $('#mWa').onclick = () => enviarWhats(p);
-  if ($('#mWaA')) $('#mWaA').onclick = () => enviarWhats(p, 'acerto');
-  $('#mOk').onclick = () => { p.status = $('#mSt').value; p.alterado=new Date().toISOString(); save(); fecharModal(); renderCobranca(); };
+  $('#mOk').onclick = () => { p.status = $('#mSt').value; p.alterado=new Date().toISOString(); save(); fecharModal(); redesenhar(p); };
   $('#mDel').onclick = () => {
-    abrirModal(`<h3>Excluir o pedido de ${esc(p.cliente)}?</h3><p>Isso não pode ser desfeito. Se a cliente devolveu, use o status "Devolveu".</p><div class="btns"><button class="btn bad" id="mS">Excluir</button><button class="btn sec" id="mN">Cancelar</button></div>`);
+    abrirModal(`<h3>Excluir o pedido de ${esc(p.cliente)}?</h3><p>Isso não pode ser desfeito. Se a cliente devolveu, use a devolução no acerto.</p><div class="btns"><button class="btn bad" id="mS">Excluir</button><button class="btn sec" id="mN">Cancelar</button></div>`);
     $('#mN').onclick = fecharModal;
-    $('#mS').onclick = () => { D.pedidos = D.pedidos.filter(x=>x.id!==p.id); (D.excluidos ||= []).push(p.id); save(); fecharModal(); renderCobranca(); toast('Pedido excluído'); };
+    $('#mS').onclick = () => { D.pedidos = D.pedidos.filter(x=>x.id!==p.id); (D.excluidos ||= []).push(p.id); save(); fecharModal(); if (pgAtual === p) fecharPagina(); else renderCobranca(); toast('Pedido excluído'); };
   };
 }
 
-/* ---------- acerto do pedido: devolução de peças + pagamento ---------- */
-function modalAcerto(p, st){
-  const it = st?.it || p.itens.map(i => ({...i, dev: i.dev||0}));
-  let tipo = st?.tipo || p.tipo || 'uso', valorEditado = st?.valorEditado || false;
-  const pg = st?.pg || [{forma:'Dinheiro', valor:0}];
-  let cp = st?.cp || null;
-  const pagoAntes = (p.recebido||0) + (p.recebido2||0);
-  abrirModal(`<h3>Acerto · ${esc(p.cliente)}</h3>
-    <p class="mut">Pedido ${esc(p.numero||'')} · ${fmtData(p.data)} · ${esc(p.vendedor||'')}</p>
-    <label>Tipo do pedido</label>
-    <select id="aTipo"><option value="uso" ${tipo==='uso'?'selected':''}>Uso próprio – 30% de desconto</option><option value="revenda" ${tipo==='revenda'?'selected':''}>Revenda – 30% de comissão</option></select>
-    <h3>Peças devolvidas</h3>
-    <div id="aItens"></div>
-    <div class="btns"><button class="btn sec sm" id="aNada">Não devolveu nada</button><button class="btn sec sm" id="aTudo">Devolveu tudo</button></div>
-    <div id="aRes" style="margin-top:10px"></div>
-    <h3>Pagamento</h3>
-    <div id="aPg"></div>
-    <div class="btns"><button class="btn sec sm" id="aMais">+ Outra forma de pagamento</button><button class="btn sec sm" id="aPix">QR Code Pix</button></div>
-    <div id="aSaldo" class="tot" style="margin-top:6px"></div>
-    <div id="aCpBox" style="display:none"><div class="btns"><button class="btn sec sm" id="aCp">📎 Anexar comprovante do Pix</button><span class="mut" id="aCpTxt"></span></div></div>
-    <div class="btns"><button class="btn ok" id="aOk">Confirmar acerto</button><button class="btn sec" id="aX">Cancelar</button></div>`);
-  const conta = () => {
-    const vend = r2(it.reduce((s,i)=>s+(i.qtd-i.dev)*i.preco,0));
-    const pagar = r2(vend*(1-DESC));
-    const falt = r2(Math.max(0, pagar - pagoAntes));
-    return {vend, pagar, falt, devolvidas: it.reduce((s,i)=>s+i.dev,0), ficou: it.reduce((s,i)=>s+i.qtd-i.dev,0)};
-  };
+/* ---------- tela Detalhes do acerto ---------- */
+let pgAtual = null, miniMap = null;
+function abrirPagina(){ if (!$('#page').classList.contains('on')) history.pushState({pg:1}, ''); $('#page').classList.add('on'); }
+function fecharPagina(deHistorico){
+  if (miniMap) { miniMap.remove(); miniMap = null; }
+  $('#page').classList.remove('on'); $('#page').innerHTML = ''; pgAtual = null;
+  if (!deHistorico && history.state && history.state.pg) history.back();
+  if (telaAtual === 'mapa') renderMapa(); else if (telaAtual === 'inicio') renderInicio(); else renderCobranca();
+}
+window.addEventListener('popstate', () => { if ($('#modal').classList.contains('on')) { fecharModal(); if (pgAtual) history.pushState({pg:1}, ''); return; } if (pgAtual) fecharPagina(true); });
+function redesenhar(p){ if (pgAtual === p) telaAcerto(p); else if (telaAtual === 'mapa') renderMapa(); else renderCobranca(); }
+function recalcStatus(p){
+  const pago = (p.recebido||0) + (p.recebido2||0);
+  const seg = p.status === 'Não pagou' || p.status === 'Pago na 2ª cobrança' || (p.recebido2||0) > 0;
+  if (pecas(p) === 0 && pago <= 0.009) p.status = 'Devolveu';
+  else if (falta(p) <= 0.009) p.status = seg ? 'Pago na 2ª cobrança' : 'Pago';
+  else if (p.status === 'Perda' || p.status === 'Não pagou') {}
+  else p.status = pago > 0 ? 'Pagou parcial' : 'Pendente';
+}
+function marcarAcerto(p, troco){ p.acerto = {...(p.acerto||{}), data: hoje(), hora: new Date().toTimeString().slice(0,5), troco: troco ?? (p.acerto?.troco || 0)}; }
+const ICF = {Dinheiro:'💵', Pix:'▦', 'Cartão de débito':'💳', 'Cartão de crédito':'💳'};
+function telaAcerto(p){
+  const scroll = pgAtual === p ? $('#page').scrollTop : 0;
+  if (miniMap) { miniMap.remove(); miniMap = null; }
+  pgAtual = p;
+  const rev = p.tipo === 'revenda', vend = vendidoP(p), pago = r2((p.recebido||0)+(p.recebido2||0));
+  const levou = p.itens.reduce((s,i)=>s+i.qtd,0), dev = p.itens.reduce((s,i)=>s+(i.dev||0),0);
+  const pgs = p.historico.map((h,k)=>({h,k})).filter(x=>x.h.valor>0);
+  $('#page').innerHTML = `<div class="pgH"><button id="pgV" aria-label="Voltar">‹</button><h2><u>Detalhes do acerto</u></h2><button class="ok" id="pgOk" aria-label="Concluir">✓</button></div>
+  <div class="pgB">
+    <button class="cliBox" id="pgCli">${avatar(p.cliente, p.foto)}<span style="flex:1"><b>${esc(p.cliente)}</b><small>${esc(p.cpf || p.telefone || '')}</small><em>Toque para endereço e contatos</em></span><span class="go">›</span></button>
+    <div class="card">
+      <div class="g2"><div><div class="k">Pedido ${esc(p.numero||'')}</div><b>${fmtData(p.data)}</b></div><div><div class="k">${p.venc2?'2ª cobrança':'Acerto'}</div><b>${fmtData(p.acerto?.data || vencAtual(p))}</b></div>
+      <div><div class="k">Vendido</div><div class="vv">${brl(vend)}</div></div><div><div class="k">Saldo</div><div class="vv ${falta(p)>0.009?'bad':'ok'}">${brl(falta(p))}</div></div></div>
+      <div style="margin-top:8px">${badge(p)} <span class="mut">${esc(p.status)}${p.vendedor?' · '+esc(p.vendedor):''}</span></div>
+      <div class="seg" id="pgTipo"><button data-t="uso" class="${rev?'':'on'}">Uso próprio</button><button data-t="revenda" class="${rev?'on':''}">Revenda</button></div>
+    </div>
+    <div class="card">
+      <div class="secT">⭐ ${rev?'Comissão':'Desconto'} <span class="bdg ${rev?'ok':''}" style="margin-left:auto">${rev?'Dinheiro':'Desconto'}</span></div>
+      <div class="mut">${rev?'Comissão da revendedora':'Desconto de uso próprio'} · 30% sobre o valor vendido</div>
+      <div class="tot"><span>${rev?'Comissão (desc. do saldo)':'Desconto'}</span><b>${brl(r2(vend - p.aReceber))}</b></div>
+      <div class="tot"><span>Valor a pagar</span><b>${brl(p.aReceber)}</b></div>
+      ${pago?`<div class="tot"><span>Já pago</span><b>${brl(pago)}</b></div>`:''}
+    </div>
+    <button class="lnk" id="pgDev"><span class="avC" style="--c:#8a6fd1;width:40px;height:40px">↩</span><span><b>Devolução</b><small>${dev ? `${dev} de ${levou} peça(s) devolvida(s)` : `Nenhum produto devolvido · levou ${levou} peça(s)`}</small></span><span class="go">›</span></button>
+    <div class="card">
+      <div class="secT">💰 Pagamentos ${pgs.length?`<span class="mut">${pgs.length}</span>`:''}${falta(p)>0.009?'<button class="plus" id="pgAdd" aria-label="Lançar pagamento">+</button>':''}</div>
+      ${pgs.length ? pgs.map(({h,k})=>`<div class="pgItem"><span style="font-size:20px">${ICF[h.forma]||'💵'}</span><span><b>${esc(h.forma||'Dinheiro')}</b> <span class="mut">${fmtData(h.data)}${h.por?' · '+esc(h.por):''}</span>${h.forma==='Pix'?`<br>${h.comprovante?`<a href="#" class="chipBtn" style="background:#e3f2e8;color:var(--ok)" data-vc="${k}">✓ Comprovante</a>`:`<a href="#" class="chipBtn" data-ac="${k}">📎 Anexar comprovante</a>`}`:''}</span><b>${brl(h.valor)}</b></div>`).join('') : '<p class="mut" style="margin:6px 0">Nenhum pagamento ainda.</p>'}
+      ${falta(p)>0.009?'<div class="btns"><button class="btn ok full" id="pgAdd2">Lançar pagamento</button></div>':''}
+    </div>
+    <div class="card">
+      <div class="secT">📍 Localização</div>
+      <div class="mut" style="margin-bottom:6px">${esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(' · ') || 'sem endereço')}${p.referencia?'<br>Ref.: '+esc(p.referencia):''}</div>
+      ${p.lat!=null?'<div class="miniMap" id="aMap"></div>':''}
+      <div class="btns">${botoesContato(p)}</div>
+    </div>
+    <div class="card"><div class="secT">📝 Observação</div><textarea id="pgObs" placeholder="Anotação sobre este pedido…">${esc(p.obs||'')}</textarea></div>
+    <div class="btns">
+      <button class="btn acc" id="pgPrA">Imprimir acerto</button><button class="btn" style="background:#25d366" id="pgWaA">PDF do acerto no WhatsApp</button>
+      <button class="btn sec" id="pgPr">Imprimir pedido</button>
+      ${emAberto(p)?'<button class="btn bad" id="pgNao">Não pagou / remarcar</button>':''}
+      <button class="btn sec" id="pgMais">Status / excluir</button>
+    </div>
+  </div>`;
+  abrirPagina(); $('#page').scrollTop = scroll;
+  $('#pgV').onclick = () => fecharPagina();
+  $('#pgOk').onclick = () => concluirAcerto(p);
+  $('#pgCli').onclick = () => modalCliente(p);
+  $('#pgTipo').onclick = e => { const t = e.target.dataset.t; if (!t || t === p.tipo) return; p.tipo = t; p.alterado = new Date().toISOString(); save(); telaAcerto(p); };
+  $('#pgDev').onclick = () => modalDevolucao(p);
+  [$('#pgAdd'), $('#pgAdd2')].forEach(b => b && (b.onclick = () => modalPagamento(p)));
+  document.querySelectorAll('#page [data-vc]').forEach(el => el.onclick = ev => { ev.preventDefault(); verComprovante(p.historico[+el.dataset.vc].comprovante, fecharModal); });
+  document.querySelectorAll('#page [data-ac]').forEach(el => el.onclick = async ev => { ev.preventDefault(); const r = await escolherComprovante(p); if (r) { p.historico[+el.dataset.ac].comprovante = r; p.alterado = new Date().toISOString(); save(); telaAcerto(p); } });
+  $('#pgObs').onchange = e => { p.obs = e.target.value.trim(); p.alterado = new Date().toISOString(); save(); };
+  $('#pgPrA').onclick = () => imprimir(p, 'acerto'); $('#pgWaA').onclick = () => enviarWhats(p, 'acerto'); $('#pgPr').onclick = () => imprimir(p);
+  if ($('#pgNao')) $('#pgNao').onclick = () => modalNaoPagou(p);
+  $('#pgMais').onclick = () => modalDetalhe(p);
+  if (p.lat != null && typeof L !== 'undefined') setTimeout(() => {
+    if (pgAtual !== p || !$('#aMap')) return;
+    miniMap = L.map('aMap', {zoomControl:false, attributionControl:false}).setView([p.lat,p.lng], 16);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19}).addTo(miniMap);
+    L.marker([p.lat,p.lng], {icon: L.divIcon({className:'', iconSize:null, iconAnchor:[0,0], html:`<div class="balao" style="--c:${corPedido(p)}">${esc(p.cliente.split(/\s+/).slice(0,2).join(' '))}</div>`})}).addTo(miniMap);
+  }, 30);
+}
+function concluirAcerto(p){
+  marcarAcerto(p); recalcStatus(p); p.alterado = new Date().toISOString(); save();
+  abrirModal(`<h3>Acerto salvo</h3><p class="mut">${esc(p.cliente)} · ${esc(p.status)}${falta(p)>0.009?` · falta ${brl(falta(p))}`:' · quitado'}</p>
+    <div class="btns"><button class="btn acc full" id="mPr">Imprimir acerto para assinar</button><button class="btn full" style="background:#25d366" id="mWa">Enviar PDF pelo WhatsApp</button><button class="btn sec full" id="mX">Fechar</button></div>`);
+  $('#mPr').onclick = () => imprimir(p, 'acerto');
+  $('#mWa').onclick = () => enviarWhats(p, 'acerto');
+  $('#mX').onclick = () => { fecharModal(); fecharPagina(); };
+}
+function modalCliente(p){
+  const cts = [{desc:'WhatsApp da cliente', numero:p.telefone}, ...(p.contatos||[])].filter(c => soDig(c.numero));
+  const msg = `Olá! Aqui é ${D.cfg.vendedor || p.vendedor || ''}, da venda das roupas e enxoval.`;
+  abrirModal(`<h3>Dados da cliente</h3>
+    <div style="display:flex;gap:12px;align-items:center"><button class="fotoCli" id="dcFoto" style="width:76px;height:76px;margin:0"><span>${p.foto?.thumb?`<img src="${p.foto.thumb}" alt="">`:esc(iniciais(p.cliente))}</span><i style="width:28px;height:28px;font-size:13px">📷</i></button>
+      <div><b style="font-size:17px">${esc(p.cliente)}</b><div class="mut">${p.cpf?'CPF '+esc(p.cpf):'sem CPF'}${p.nascimento?' · nasc. '+fmtData(p.nascimento):''}</div>${p.indicacao?`<div class="mut">Indicação: ${esc(p.indicacao)}</div>`:''}</div></div>
+    <h3>Endereço</h3>
+    <div class="card" style="background:#f8f6f1"><b>${esc(p.end?.tipo || 'Endereço')}</b><div class="mut">${esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(' · ') || 'sem endereço')}${p.end?.cep?' · CEP '+esc(p.end.cep):''}${p.referencia?'<br>Ref.: '+esc(p.referencia):''}</div>
+      ${p.lat!=null?`<div class="btns"><a class="btn sec sm" target="_blank" rel="noopener" href="${mapsLink(p)}">➤ Mapa</a><a class="btn sec sm" target="_blank" rel="noopener" href="${wazeLink(p)}">Waze</a></div>`:''}</div>
+    <h3>Contatos (${cts.length})</h3>
+    ${cts.length ? cts.map(c=>`<div class="pgItem" style="grid-template-columns:1fr auto"><span><b>${esc(c.desc)}</b><br><span class="mut">${esc(c.numero)}</span></span><a class="btn sm" style="background:#25d366" target="_blank" rel="noopener" href="https://wa.me/${waNum(c.numero)}?text=${encodeURIComponent(msg)}">WhatsApp</a></div>`).join('') : '<p class="mut">Nenhum telefone cadastrado.</p>'}
+    <div class="btns"><button class="btn sec full" id="dcX">Fechar</button></div>`);
+  $('#dcX').onclick = fecharModal;
+  $('#dcFoto').onclick = () => modalFoto(p.foto, f => {
+    // a foto vale para todos os pedidos dessa cliente
+    const k = chaveCli(p), agora = new Date().toISOString();
+    for (const x of D.pedidos) if (chaveCli(x) === k) { x.foto = f ? {...f} : null; x.alterado = agora; }
+    save(); telaAcerto(p);
+  }, p.cliente, () => modalCliente(p));
+}
+function verImagem(f, voltar, titulo){ verComprovante(f, voltar, titulo); }
+function modalDevolucao(p){
+  const it = p.itens.map(i => ({...i, dev: i.dev||0}));
+  const pago = r2((p.recebido||0)+(p.recebido2||0));
+  abrirModal(`<div class="mH">↩ Produtos para devolução<button id="dvX">×</button></div>
+    <div id="dvI"></div>
+    <div class="btns"><button class="btn sec sm" id="dvN">Não devolveu nada</button><button class="btn sec sm" id="dvT">Devolveu tudo</button></div>
+    <div id="dvR" style="margin-top:10px"></div>
+    <div class="btns"><button class="btn ok full" id="dvOk">Salvar devolução</button></div>`);
   const draw = () => {
-    $('#aItens').innerHTML = it.map((i,k)=>`<div class="acI"><div><b>${esc(i.nome)}</b><div class="mut">levou ${i.qtd} · ${brl(i.preco)} cada · ficou ${i.qtd-i.dev}</div></div>
+    $('#dvI').innerHTML = it.map((i,k)=>`<div class="acI"><div><b>${esc(i.nome)}</b><div class="mut">${esc(i.codigo)} · levou ${i.qtd} · ${brl(i.preco)} cada</div></div>
       <div><div class="qty"><button data-dm="${k}">−</button><input data-dq="${k}" value="${i.dev}" inputmode="numeric"><button data-dp="${k}">+</button></div><div class="dv">devolveu</div></div></div>`).join('');
-    const c = conta();
-    $('#aRes').innerHTML = `<div class="tot"><span>Ficou com ${c.ficou} peça(s) · valor cheio</span><b>${brl(c.vend)}</b></div>
-      <div class="tot"><span>${tipo==='revenda'?'Comissão dela (30%)':'Desconto (30%)'}</span><span>−${brl(r2(c.vend-c.pagar))}</span></div>
-      <div class="tot big"><span>Total a pagar</span><span>${brl(c.pagar)}</span></div>
-      ${pagoAntes?`<div class="tot"><span>Já pago antes</span><span>${brl(pagoAntes)}</span></div>`:''}
-      <div class="tot big"><span>Falta</span><span>${brl(c.falt)}</span></div>
-      ${pagoAntes>c.pagar?`<p class="mut" style="color:var(--bad)">Ela já pagou ${brl(r2(pagoAntes-c.pagar))} a mais: devolver em dinheiro.</p>`:''}`;
-    if (!valorEditado) { pg.splice(1); pg[0].valor = c.falt; }
-    drawPg();
+    const vend = r2(it.reduce((s,i)=>s+(i.qtd-i.dev)*i.preco,0)), pagar = r2(vend*(1-DESC));
+    $('#dvR').innerHTML = `<div class="tot"><span>Ficou com ${it.reduce((s,i)=>s+i.qtd-i.dev,0)} peça(s)</span><b>${brl(vend)}</b></div>
+      <div class="tot big"><span>Novo valor a pagar</span><span>${brl(pagar)}</span></div>
+      ${pago>pagar+0.009?`<p class="mut" style="color:var(--bad)">Ela já pagou ${brl(r2(pago-pagar))} a mais: devolver em dinheiro.</p>`:''}`;
   };
-  $('#aItens').addEventListener('click', e => {
-    const t = e.target;
+  $('#dvI').onclick = e => { const t = e.target;
     if (t.dataset.dm!=null){ const i=it[+t.dataset.dm]; i.dev=Math.max(0,i.dev-1); draw(); }
-    if (t.dataset.dp!=null){ const i=it[+t.dataset.dp]; i.dev=Math.min(i.qtd,i.dev+1); draw(); }
-  });
-  $('#aItens').addEventListener('change', e => { if (e.target.dataset.dq==null) return; const i=it[+e.target.dataset.dq]; i.dev=Math.min(i.qtd,Math.max(0,parseInt(e.target.value)||0)); draw(); });
-  $('#aTipo').onchange = e => { tipo = e.target.value; draw(); };
-  const totPg = () => r2(pg.reduce((s,x)=>s+(x.valor||0),0));
-  const drawPg = () => {
-    $('#aPg').innerHTML = pg.map((x,k)=>`<div class="pgL"><select data-pf="${k}">${FORMAS.map(f=>`<option ${f===x.forma?'selected':''}>${f}</option>`).join('')}</select>
-      <input data-pv="${k}" inputmode="decimal" value="${String((x.valor||0).toFixed(2)).replace('.',',')}">${k?`<button class="btn sec sm" data-px="${k}">✕</button>`:'<span></span>'}</div>`).join('');
-    const c = conta(), rest = r2(c.falt - totPg());
-    $('#aCpBox').style.display = pg.some(x => x.forma === 'Pix' && x.valor > 0) ? 'block' : 'none';
-    $('#aCpTxt').textContent = cp ? '✅ comprovante anexado' : '';
-    $('#aSaldo').innerHTML = rest > 0.009 ? `<span>Fica faltando</span><b style="color:var(--bad)">${brl(rest)}</b>` : rest < -0.009 ? `<span>Troco</span><b>${brl(-rest)}</b>` : `<span>Pagamento</span><b style="color:var(--ok)">quitado</b>`;
-  };
-  $('#aPg').addEventListener('change', e => {
-    const t = e.target;
-    if (t.dataset.pf!=null) pg[+t.dataset.pf].forma = t.value;
-    if (t.dataset.pv!=null) { pg[+t.dataset.pv].valor = r2(num(t.value)); valorEditado = true; }
-    drawPg();
-  });
-  $('#aPg').addEventListener('click', e => { if (e.target.dataset.px!=null){ pg.splice(+e.target.dataset.px,1); valorEditado = true; drawPg(); } });
-  $('#aMais').onclick = () => { const c = conta(); pg.push({forma:'Pix', valor: Math.max(0, r2(c.falt - totPg()))}); valorEditado = true; drawPg(); };
-  $('#aPix').onclick = () => {
-    document.querySelectorAll('[data-pv]').forEach(el => { pg[+el.dataset.pv].valor = r2(num(el.value)); });
-    const c = conta(), vPix = r2(pg.filter(x=>x.forma==='Pix').reduce((s,x)=>s+(x.valor||0),0));
-    modalPix(p, vPix || c.falt).then(() => { const x = $('#pxX'); if (x) { x.textContent = 'Voltar ao acerto'; x.onclick = () => { fecharModal(); modalAcerto(p, {it, pg, tipo, valorEditado, cp}); }; } });
-  };
-  $('#aCp').onclick = async () => { const r = await escolherComprovante(p); if (r) { cp = r; drawPg(); } };
-  $('#aNada').onclick = () => { it.forEach(i=>i.dev=0); draw(); };
-  $('#aTudo').onclick = () => { it.forEach(i=>i.dev=i.qtd); draw(); };
-  $('#aX').onclick = fecharModal;
-  $('#aOk').onclick = () => {
-    document.querySelectorAll('[data-pv]').forEach(el => { pg[+el.dataset.pv].valor = r2(num(el.value)); });
-    const c = conta(), troco = Math.max(0, r2(totPg() - c.falt)), v = r2(totPg() - troco);
-    const devAntes = p.itens.reduce((s,i)=>s+(i.dev||0),0);
-    p.totalLevado ??= p.totalTabela;
-    p.itens = it; p.tipo = tipo; p.totalTabela = c.vend; p.aReceber = c.pagar;
-    if (c.devolvidas !== devAntes) p.historico.push({data:hoje(), valor:0, tipo:`Devolução: ${c.devolvidas} peça(s) · ficou ${c.ficou}`});
-    const segunda = p.status === 'Não pagou';
-    if (v > 0) {
-      if (segunda) p.recebido2 = r2((p.recebido2||0)+v); else p.recebido = r2((p.recebido||0)+v);
-      let resto = v;
-      for (const x of pg) { const val = r2(Math.min(x.valor||0, resto)); if (val <= 0) continue; resto = r2(resto - val);
-        p.historico.push({data:hoje(), valor:val, tipo: segunda ? 'Acerto (2ª cobrança)' : 'Acerto', forma:x.forma, por: D.cfg.vendedor, ...(x.forma === 'Pix' && cp ? {comprovante: cp} : {})}); }
-    }
-    p.acerto = {data: hoje(), hora: new Date().toTimeString().slice(0,5), troco};
-    if (c.ficou === 0 && pagoAntes + v <= 0.009) p.status = 'Devolveu';
-    else if (falta(p) <= 0.009) p.status = segunda ? 'Pago na 2ª cobrança' : 'Pago';
-    else if (v > 0 && !segunda) p.status = 'Pagou parcial';
-    else if (p.status === 'Devolveu') p.status = 'Pendente';
-    p.alterado = new Date().toISOString(); save();
-    abrirModal(`<h3>Acerto salvo</h3><p class="mut">${esc(p.cliente)} · ${esc(p.status)}${falta(p)>0?` · falta ${brl(falta(p))}`:''}</p>
-      <div class="btns"><button class="btn acc full" id="mPr">Imprimir acerto para assinar</button><button class="btn full" style="background:#25d366" id="mWa">Enviar PDF pelo WhatsApp</button><button class="btn sec full" id="mX">Fechar</button></div>`);
-    $('#mPr').onclick = () => imprimir(p, 'acerto');
-    $('#mWa').onclick = () => enviarWhats(p, 'acerto');
-    $('#mX').onclick = fecharModal;
-    telaAtual==='mapa' ? renderMapa() : renderCobranca();
+    if (t.dataset.dp!=null){ const i=it[+t.dataset.dp]; i.dev=Math.min(i.qtd,i.dev+1); draw(); } };
+  $('#dvI').onchange = e => { if (e.target.dataset.dq==null) return; const i=it[+e.target.dataset.dq]; i.dev=Math.min(i.qtd,Math.max(0,parseInt(e.target.value)||0)); draw(); };
+  $('#dvN').onclick = () => { it.forEach(i=>i.dev=0); draw(); };
+  $('#dvT').onclick = () => { it.forEach(i=>i.dev=i.qtd); draw(); };
+  $('#dvX').onclick = fecharModal;
+  $('#dvOk').onclick = () => {
+    const antes = p.itens.reduce((s,i)=>s+(i.dev||0),0), depois = it.reduce((s,i)=>s+i.dev,0);
+    p.totalLevado ??= r2(p.itens.reduce((s,i)=>s+i.qtd*i.preco,0));
+    p.itens = it; p.totalTabela = vendidoP(p); p.aReceber = r2(p.totalTabela*(1-DESC));
+    if (antes !== depois) p.historico.push({data:hoje(), valor:0, tipo:`Devolução: ${depois} peça(s) · ficou ${pecas(p)}`});
+    marcarAcerto(p); recalcStatus(p); p.alterado = new Date().toISOString(); save(); fecharModal(); telaAcerto(p); toast('Devolução salva');
   };
   draw();
+}
+function modalPagamento(p, st){
+  const saldo = falta(p);
+  if (saldo <= 0.009) { toast('Esse pedido já está quitado.'); return; }
+  let aberto = st?.aberto || 'Dinheiro', cp = st?.cp || null;
+  const v0 = st?.valor ?? saldo, fmt = v => String(r2(v).toFixed(2)).replace('.',',');
+  abrirModal(`<div class="mH">💳 Lançar pagamento<button id="lpX">×</button></div>
+    <b>${esc(p.cliente)}</b><div class="mut">Saldo sugerido: ${brl(saldo)}</div>
+    <div class="opt" data-o="Dinheiro"><button><span class="ic">💵</span><span><b>Dinheiro</b><small>Recebido na hora, em mãos</small></span></button>
+      <div class="bd"><label>Valor recebido (R$)</label><input id="lpVD" inputmode="decimal" value="${fmt(v0)}"><div class="tot" id="lpTroco"></div><button class="btn ok full" data-ok="Dinheiro">Confirmar dinheiro</button></div></div>
+    <div class="opt" data-o="Pix"><button><span class="ic">▦</span><span><b>Pix</b><small>QR Code na hora ou código copia e cola</small></span></button>
+      <div class="bd"><label>Valor do Pix (R$)</label><input id="lpVP" inputmode="decimal" value="${fmt(v0)}">
+        <div class="btns"><button class="btn sec sm" id="lpQr">▦ Mostrar QR Code</button><button class="btn sec sm" id="lpCp">📎 ${cp?'✅ Comprovante anexado':'Anexar comprovante'}</button></div>
+        <div class="btns"><button class="btn ok full" data-ok="Pix">Confirmar Pix recebido</button></div></div></div>
+    <div class="opt" data-o="Cartão"><button><span class="ic">💳</span><span><b>Cartão</b><small>Só se o vendedor tiver maquininha própria</small></span></button>
+      <div class="bd"><div class="seg" id="lpCt"><button data-c="Cartão de débito" class="on">Débito</button><button data-c="Cartão de crédito">Crédito</button></div>
+        <label>Valor (R$)</label><input id="lpVC" inputmode="decimal" value="${fmt(v0)}"><button class="btn ok full" data-ok="Cartão" style="margin-top:10px">Confirmar cartão</button></div></div>`);
+  const abrir = o => { aberto = o; document.querySelectorAll('#mbox .opt').forEach(x => x.classList.toggle('on', x.dataset.o === o)); };
+  document.querySelectorAll('#mbox .opt>button').forEach(b => b.onclick = () => abrir(b.parentElement.dataset.o));
+  abrir(aberto);
+  const troco = () => { const v = r2(num($('#lpVD').value)); $('#lpTroco').innerHTML = v > saldo + 0.009 ? `<span>Troco</span><b>${brl(r2(v - saldo))}</b>` : v < saldo - 0.009 && v > 0 ? `<span>Fica faltando</span><b style="color:var(--bad)">${brl(r2(saldo - v))}</b>` : ''; };
+  $('#lpVD').oninput = troco; troco();
+  let cartao = 'Cartão de débito';
+  $('#lpCt').onclick = e => { const c = e.target.dataset.c; if (!c) return; cartao = c; $('#lpCt').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === c)); };
+  $('#lpX').onclick = fecharModal;
+  $('#lpQr').onclick = () => { const v = r2(num($('#lpVP').value)); modalPix(p, v).then(() => { const x = $('#pxX'); if (x) { x.textContent = 'Voltar ao pagamento'; x.onclick = () => modalPagamento(p, {aberto:'Pix', cp, valor:v}); } }); };
+  $('#lpCp').onclick = async () => { const r = await escolherComprovante(p); if (r) { cp = r; $('#lpCp').textContent = '📎 ✅ Comprovante anexado'; } };
+  document.querySelectorAll('#mbox [data-ok]').forEach(b => b.onclick = () => {
+    const o = b.dataset.ok;
+    const forma = o === 'Cartão' ? cartao : o;
+    let v = r2(num($(o === 'Dinheiro' ? '#lpVD' : o === 'Pix' ? '#lpVP' : '#lpVC').value));
+    if (v <= 0) { toast('Valor inválido'); return; }
+    let tr = 0; if (v > saldo) { if (o !== 'Dinheiro') { toast('Valor maior que o saldo.'); return; } tr = r2(v - saldo); v = saldo; }
+    const segunda = p.status === 'Não pagou';
+    if (segunda) p.recebido2 = r2((p.recebido2||0)+v); else p.recebido = r2((p.recebido||0)+v);
+    p.historico.push({data: hoje(), valor: v, tipo: segunda ? 'Acerto (2ª cobrança)' : 'Acerto', forma, por: D.cfg.vendedor, ...(o === 'Pix' && cp ? {comprovante: cp} : {})});
+    marcarAcerto(p, tr); recalcStatus(p); p.alterado = new Date().toISOString(); save();
+    fecharModal(); redesenhar(p);
+    if (tr) toast(`Pagamento lançado · troco ${brl(tr)}`); else toast(falta(p) <= 0.009 ? 'Quitado! Toque em ✓ para imprimir' : `Pagamento lançado · falta ${brl(falta(p))}`);
+  });
 }
 
 /* ---------- comprovantes de Pix (foto -> Google Drive) ---------- */
@@ -470,15 +642,15 @@ const idb = (() => {
   const tx = async (modo, fn) => { const db = await abrir(); return new Promise((ok, erro) => { const t = db.transaction('cp', modo); const s = t.objectStore('cp'); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => erro(t.error); }); };
   return { put: o => tx('readwrite', s => s.put(o)), get: id => tx('readonly', s => s.get(id)), all: () => tx('readonly', s => s.getAll()), del: id => tx('readwrite', s => s.delete(id)) };
 })();
-function escolherArquivo(){ return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => ok(i.files[0] || null); i.click(); }); }
-async function reduzirImagem(file, max = 1100){
+function escolherArquivo(cap){ return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (cap) i.setAttribute('capture', cap); i.onchange = () => ok(i.files[0] || null); i.click(); }); }
+async function reduzirImagem(file, max = 1100, qual = 0.72){
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((ok, erro) => { const im = new Image(); im.onload = () => ok(im); im.onerror = erro; im.src = url; });
     const k = Math.min(1, max / Math.max(img.width, img.height));
     const cv = document.createElement('canvas'); cv.width = Math.round(img.width*k); cv.height = Math.round(img.height*k);
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-    return cv.toDataURL('image/jpeg', 0.72);
+    return cv.toDataURL('image/jpeg', qual);
   } finally { URL.revokeObjectURL(url); }
 }
 async function escolherComprovante(p){
@@ -493,11 +665,11 @@ async function escolherComprovante(p){
     return {id, nome, url: null};
   } catch(e){ toast('Não consegui ler essa imagem.'); return null; }
 }
-async function verComprovante(c, voltar){
-  let src = c.url ? '' : '';
+async function verComprovante(c, voltar, titulo = 'Comprovante do Pix'){
+  let src = '';
   const loc = await idb.get(c.id).catch(() => null);
   if (loc) src = loc.dataUrl;
-  abrirModal(`<h3>Comprovante do Pix</h3>${src ? `<img src="${src}" style="width:100%;border-radius:10px">` : c.url ? `<p><a class="btn" target="_blank" rel="noopener" href="${esc(c.url)}">Abrir no Google Drive</a></p>` : '<p class="mut">Ainda não enviado.</p>'}
+  abrirModal(`<h3>${titulo}</h3>${src ? `<img src="${src}" style="width:100%;border-radius:10px">` : c.url ? `<p><a class="btn" target="_blank" rel="noopener" href="${esc(c.url)}">Abrir no Google Drive</a></p>` : '<p class="mut">Ainda não enviado.</p>'}
     ${c.url && src ? `<p><a target="_blank" rel="noopener" href="${esc(c.url)}">Abrir no Google Drive</a></p>` : ''}
     <div class="btns"><button class="btn sec" id="cvX">Voltar</button></div>`);
   $('#cvX').onclick = () => voltar ? voltar() : fecharModal();
@@ -506,10 +678,11 @@ async function enviarComprovantes(){
   let lista = []; try { lista = (await idb.all()) || []; } catch(e){ return; }
   for (const c of lista) {
     if (c.url) continue;
-    const j = await chamarNuvem('POST', {arquivo: {nome: c.nome, mime: 'image/jpeg', base64: c.dataUrl}});
+    const j = await chamarNuvem('POST', {arquivo: {nome: c.nome, mime: 'image/jpeg', base64: c.dataUrl, pasta: c.pasta || ''}});
     if (!j.ok) throw new Error(j.erro || 'erro');
     c.url = j.url; await idb.put(c);
-    for (const p of D.pedidos) for (const h of p.historico) if (h.comprovante && h.comprovante.id === c.id && !h.comprovante.url) { h.comprovante.url = j.url; p.alterado = new Date().toISOString(); }
+    for (const p of D.pedidos) { for (const h of p.historico) if (h.comprovante && h.comprovante.id === c.id && !h.comprovante.url) { h.comprovante.url = j.url; p.alterado = new Date().toISOString(); }
+      if (p.foto && p.foto.id === c.id && !p.foto.url) { p.foto.url = j.url; p.alterado = new Date().toISOString(); } }
   }
   gravarLocal();
 }
@@ -598,9 +771,9 @@ function renderMapa(){
     div.innerHTML = `<b style="font-size:15px" class="nomeLink" data-ac>${esc(p.cliente)}</b>${p.tipo==='revenda'?'<span class="tag">Revenda</span>':''}<div class="mut">${esc([p.endereco,p.bairro].filter(Boolean).join(' · '))}</div>
       <div style="margin:4px 0"><span class="pill p-${esc(p.status)}">${esc(p.status)}</span> ${emAberto(p)?'falta <b>'+brl(falta(p))+'</b>':''}</div>
       <div class="mut">cobrar ${fmtData(vencAtual(p))} · ${esc(p.vendedor||'')}</div>
-      <div class="btns" style="margin-top:8px">${botoesContato(p)}${emAberto(p)?'<button class="btn ok sm" data-rec>Receber</button>':''}</div>`;
-    const br = div.querySelector('[data-rec]'); if (br) br.onclick = () => { map.closePopup(); modalReceber(p); };
-    div.querySelector('[data-ac]').onclick = () => { map.closePopup(); modalAcerto(p); };
+      <div class="btns" style="margin-top:8px">${botoesContato(p)}${emAberto(p)?'<button class="btn ok sm" data-rec>Lançar pagamento</button>':''}</div>`;
+    const br = div.querySelector('[data-rec]'); if (br) br.onclick = () => { map.closePopup(); telaAcerto(p); modalPagamento(p); };
+    div.querySelector('[data-ac]').onclick = () => { map.closePopup(); telaAcerto(p); };
     m.bindPopup(div); pts.push([p.lat,p.lng]);
   }
   if (pts.length) map.fitBounds(pts, {padding:[30,30], maxZoom:16});
