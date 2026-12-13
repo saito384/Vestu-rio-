@@ -13,7 +13,12 @@
 :root{--bg:#f4f1ea;--card:#fff;--ink:#1c2423;--mut:#66706e;--pri:#0f3d3e;--acc:#e07a2f;--ok:#2e8b57;--warn:#d9a400;--bad:#c0392b;--line:#e3ded3}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
-body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(var(--navH,76px) + 24px)}
+body.tPed{padding-bottom:calc(var(--navH,76px) + 100px)}
+.barSalvar{position:fixed;left:0;right:0;bottom:var(--navH,76px);z-index:550;background:#fff;border-top:1px solid var(--line);box-shadow:0 -3px 10px rgba(0,0,0,.07);padding:10px 14px;display:none;align-items:center;gap:12px}
+body.tPed .barSalvar{display:flex}
+.barSalvar .tt{min-width:0}.barSalvar .tt b{display:block;font-size:18px;line-height:1.2}
+.barSalvar .btn{flex:1;min-height:52px;font-size:17px}
 header{position:sticky;top:0;z-index:500;background:var(--pri);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px}
 header h1{font-size:18px;margin:0;flex:1;line-height:1.2}
 header small{display:block;font-weight:400;opacity:.8;font-size:13px}
@@ -73,7 +78,8 @@ textarea{min-height:64px}
 .modal{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center}
 .modal.on{display:flex}
 .modal .box{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:2000;font-size:14px;display:none;max-width:90%}
+.toast{position:fixed;left:50%;bottom:calc(var(--navH,76px) + 20px);transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:2000;font-size:14px;display:none;max-width:90%;pointer-events:none}
+body.tPed .toast{bottom:calc(var(--navH,76px) + 92px)}
 .results{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:6px;background:#fff}
 .results div{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
 .results div:last-child{border:0}
@@ -291,7 +297,6 @@ label.req{color:var(--acc);font-weight:600}
     </div>
     <label for="fObs">Observações</label>
     <textarea id="fObs"></textarea>
-    <div class="btns"><button class="btn acc full" id="bSalvar">Salvar pedido</button></div>
   </div>
 </section>
 
@@ -363,6 +368,7 @@ label.req{color:var(--acc);font-weight:600}
   <button data-s="estoque"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/></svg>Estoque</button>
 </nav>
 
+<div class="barSalvar" id="barSalvar"><div class="tt"><b id="barTot">R$ 0,00</b><span class="mut" id="barSub">nenhum produto</span></div><button class="btn acc" id="bSalvar">Salvar pedido</button></div>
 <div class="page" id="page"></div>
 <div class="modal" id="modal"><div class="box" id="mbox"></div></div>
 <div class="toast" id="toast"></div>
@@ -371,5 +377,22 @@ label.req{color:var(--acc);font-weight:600}
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>
+<script>
+/* botão Salvar fixo acima da barra de baixo, medindo a barra em cada celular */
+(() => {
+  const nav = document.getElementById('nav'), ped = document.getElementById('s-pedido'), tot = document.getElementById('totais'), itens = document.getElementById('itens');
+  const medir = () => document.documentElement.style.setProperty('--navH', nav.offsetHeight + 'px');
+  const tela = () => document.body.classList.toggle('tPed', ped.classList.contains('on'));
+  const total = () => {
+    const linhas = tot.querySelectorAll('.tot'), n = [...itens.querySelectorAll('[data-q]')].reduce((s, i) => s + (parseInt(i.value) || 0), 0);
+    document.getElementById('barTot').textContent = linhas.length ? linhas[linhas.length - 1].lastElementChild.textContent : 'R$ 0,00';
+    document.getElementById('barSub').textContent = n ? n + ' peça(s) · a receber' : 'nenhum produto';
+  };
+  medir(); tela(); total();
+  addEventListener('resize', medir); addEventListener('load', medir);
+  new MutationObserver(tela).observe(ped, {attributes: true, attributeFilter: ['class']});
+  new MutationObserver(total).observe(tot, {childList: true, subtree: true});
+})();
+</script>
 </body>
 </html>
