@@ -23,7 +23,7 @@ let D;
 function load(){
   try { D = JSON.parse(localStorage.getItem(KEY)) || null; } catch(e){ D = null; }
   if (!D) D = { cfg:{vendedor:'', rota:'Rota 1'}, catalogo:[], carga:{}, pedidos:[], gastos:[], ultimaSync:null };
-  D.cfg ||= {vendedor:'',rota:'Rota 1'}; D.carga ||= {}; D.pedidos ||= []; D.gastos ||= []; D.catalogo ||= [];
+  D.cfg ||= {vendedor:'',rota:'Rota 1'}; D.carga ||= {}; D.pedidos ||= []; D.gastos ||= []; D.catalogo ||= []; D.depositos ||= [];
   D.cfg.vendedores ||= ['Hugo','Fernando','Dennis'];
   D.cfg.loja ||= 'Rota Vestuário';
   D.cfg.avisos ??= 'Não trabalhamos com cheque, boleto ou conta para depósito.\nNão haverá segundo prazo.\nPagamento adiantado via Pix: enviar o comprovante para o telefone da loja.\nEm caso de viagem, deixe o dinheiro e os produtos com uma pessoa de confiança para o acerto na data combinada.';
@@ -38,7 +38,7 @@ function load(){
 }
 function gravarLocal(){ try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(e){ toast('Não consegui salvar no celular!'); } }
 function save(){ gravarLocal(); marcarPendentes(); agendarNuvem(); }
-function pendentes(){ const u = D.ultimaSync || ''; return D.pedidos.filter(p => !p.teste && (p.alterado||'') > u).length + D.gastos.filter(g => !g.teste && (g.criado||'') > u).length; }
+function pendentes(){ const u = D.ultimaSync || ''; return D.pedidos.filter(p => !p.teste && (p.alterado||'') > u).length + D.gastos.filter(g => !g.teste && (g.criado||'') > u).length + (D.depositos||[]).filter(d => (d.alterado||'') > u).length; }
 function marcarPendentes(){ const b = document.getElementById('bSync'); if (!b) return; if (typeof telaAtual !== 'undefined' && telaAtual === 'inicio') setTimeout(() => renderInicio(), 0); const n = pendentes();
   if (nuvemOk()) { b.textContent = n ? (navigator.onLine ? `☁ Enviando ${n}…` : `☁ Sem sinal (${n})`) : '☁ Em dia'; b.classList.toggle('pend', n > 0 && !navigator.onLine); }
   else { b.textContent = n ? `Sincronizar (${n})` : 'Sincronizar'; b.classList.toggle('pend', n > 0); } }
@@ -218,7 +218,7 @@ $('#bSalvar').addEventListener('click', () => {
       entrada: ent, vencimento: $('#fVenc').value || semAtual().cobrar,
       tipo: $('#fTipo').value || 'uso',
       status: 'Pendente', recebido: ent, venc2: '', recebido2: 0, obs: $('#fObs').value.trim(),
-      historico: ent ? [{data: hoje(), valor: ent, tipo: 'Entrada', forma: 'Dinheiro'}] : [], alterado: new Date().toISOString()
+      historico: ent ? [{data: hoje(), valor: ent, tipo: 'Entrada', forma: 'Dinheiro', por: D.cfg.vendedor}] : [], alterado: new Date().toISOString()
     };
     D.pedidos.push(p); save();
     const cid = $('#fCid').value; limparPedido(); $('#fCid').value = cid;  // mantém a cidade
@@ -304,16 +304,21 @@ function modalReceber(p){
     <p class="mut">Total com desconto ${brl(p.aReceber)} · já pago ${brl((p.recebido||0)+(p.recebido2||0))}</p>
     <label>Valor recebido agora (R$)</label><input id="mV" inputmode="decimal" value="${String(falta(p).toFixed(2)).replace('.',',')}">
     <label>Forma de pagamento</label><select id="mF">${FORMAS.map(f=>`<option>${f}</option>`).join('')}</select>
+    <div id="mCpBox" style="display:none"><div class="btns"><button class="btn sec sm" id="mCp">📎 Anexar comprovante do Pix</button><span class="mut" id="mCpTxt"></span></div></div>
     <p class="mut">Vai devolver peças? Toque no nome da cliente para fazer o acerto completo.</p>
     <div class="btns"><button class="btn sec" id="mPix">QR Code / copia e cola Pix</button></div>
     <div class="btns"><button class="btn ok" id="mOk">Confirmar</button><button class="btn sec" id="mX">Cancelar</button></div>`);
   $('#mX').onclick = fecharModal;
   $('#mPix').onclick = () => { const v = r2(num($('#mV').value)); const back = () => modalReceber(p); modalPix(p, v).then(()=>{ const x=$('#pxX'); if (x) x.onclick = back; }); };
+  let cp = null;
+  const mostraCp = () => { $('#mCpBox').style.display = $('#mF').value === 'Pix' ? 'block' : 'none'; };
+  $('#mF').onchange = mostraCp;
+  $('#mCp').onclick = async () => { const r = await escolherComprovante(p); if (r) { cp = r; $('#mCpTxt').textContent = '✅ comprovante anexado'; } };
   $('#mOk').onclick = () => {
     const v = r2(num($('#mV').value)); if (v <= 0) { toast('Valor inválido'); return; }
     const segunda = p.status === 'Não pagou';
     if (segunda) p.recebido2 = r2((p.recebido2||0)+v); else p.recebido = r2((p.recebido||0)+v);
-    p.historico.push({data: hoje(), valor: v, tipo: segunda ? '2ª cobrança' : 'Cobrança', forma: $('#mF').value});
+    p.historico.push({data: hoje(), valor: v, tipo: segunda ? '2ª cobrança' : 'Cobrança', forma: $('#mF').value, por: D.cfg.vendedor, ...($('#mF').value === 'Pix' && cp ? {comprovante: cp} : {})});
     p.status = falta(p) <= 0.009 ? (segunda ? 'Pago na 2ª cobrança' : 'Pago') : (segunda ? 'Não pagou' : 'Pagou parcial');
     p.alterado = new Date().toISOString(); save(); fecharModal(); telaAtual==='mapa' ? renderMapa() : renderCobranca(); toast('Recebimento lançado!');
   };
@@ -333,7 +338,7 @@ function modalDetalhe(p){
     <p class="mut">Venda em ${fmtData(p.data)} · ${esc(p.rota)} · ${esc(p.vendedor)}</p>
     ${p.itens.map(i=>`<div class="tot"><span>${i.qtd}× ${esc(i.nome)}${i.dev?` <span class="tag">devolveu ${i.dev}</span>`:''}</span><span>${brl((i.qtd-(i.dev||0))*i.preco)}</span></div>`).join('')}
     <div class="tot big"><span>A receber (−30%)</span><span>${brl(p.aReceber)}</span></div>
-    ${p.historico.length?'<h3>Histórico</h3>'+p.historico.map(h=>`<div class="tot"><span>${fmtData(h.data)} · ${esc(h.tipo)}${h.forma?' · '+esc(h.forma):''}</span><span>${h.valor?brl(h.valor):''}</span></div>`).join(''):''}
+    ${p.historico.length?'<h3>Histórico</h3>'+p.historico.map((h,k)=>`<div class="tot"><span>${fmtData(h.data)} · ${esc(h.tipo)}${h.forma?' · '+esc(h.forma):''}${h.comprovante?` · <a href="#" data-cp="${k}">ver comprovante</a>`:''}</span><span>${h.valor?brl(h.valor):''}</span></div>`).join(''):''}
     ${p.obs?`<p>${esc(p.obs)}</p>`:''}
     <div class="btns">${botoesContato(p)}<button class="btn ok sm" id="mAc">Acerto / devolução</button>${emAberto(p)?'<button class="btn sec sm" id="mPix">Pix</button>':''}<button class="btn acc sm" id="mPr">Imprimir pedido</button><button class="btn sm" style="background:#25d366" id="mWa">PDF do pedido no WhatsApp</button>${p.acerto?'<button class="btn acc sm" id="mPrA">Imprimir acerto</button><button class="btn sm" style="background:#25d366" id="mWaA">PDF do acerto no WhatsApp</button>':''}</div>
     <label>Mudar status manualmente</label>
@@ -342,6 +347,7 @@ function modalDetalhe(p){
   $('#mX').onclick = fecharModal;
   $('#mPr').onclick = () => imprimir(p);
   $('#mAc').onclick = () => modalAcerto(p);
+  document.querySelectorAll('[data-cp]').forEach(el => el.onclick = ev => { ev.preventDefault(); verComprovante(p.historico[+el.dataset.cp].comprovante, () => modalDetalhe(p)); });
   if ($('#mPix')) $('#mPix').onclick = () => modalPix(p, falta(p));
   if ($('#mPrA')) $('#mPrA').onclick = () => imprimir(p, 'acerto');
   $('#mWa').onclick = () => enviarWhats(p);
@@ -359,6 +365,7 @@ function modalAcerto(p, st){
   const it = st?.it || p.itens.map(i => ({...i, dev: i.dev||0}));
   let tipo = st?.tipo || p.tipo || 'uso', valorEditado = st?.valorEditado || false;
   const pg = st?.pg || [{forma:'Dinheiro', valor:0}];
+  let cp = st?.cp || null;
   const pagoAntes = (p.recebido||0) + (p.recebido2||0);
   abrirModal(`<h3>Acerto · ${esc(p.cliente)}</h3>
     <p class="mut">Pedido ${esc(p.numero||'')} · ${fmtData(p.data)} · ${esc(p.vendedor||'')}</p>
@@ -372,6 +379,7 @@ function modalAcerto(p, st){
     <div id="aPg"></div>
     <div class="btns"><button class="btn sec sm" id="aMais">+ Outra forma de pagamento</button><button class="btn sec sm" id="aPix">QR Code Pix</button></div>
     <div id="aSaldo" class="tot" style="margin-top:6px"></div>
+    <div id="aCpBox" style="display:none"><div class="btns"><button class="btn sec sm" id="aCp">📎 Anexar comprovante do Pix</button><span class="mut" id="aCpTxt"></span></div></div>
     <div class="btns"><button class="btn ok" id="aOk">Confirmar acerto</button><button class="btn sec" id="aX">Cancelar</button></div>`);
   const conta = () => {
     const vend = r2(it.reduce((s,i)=>s+(i.qtd-i.dev)*i.preco,0));
@@ -404,6 +412,8 @@ function modalAcerto(p, st){
     $('#aPg').innerHTML = pg.map((x,k)=>`<div class="pgL"><select data-pf="${k}">${FORMAS.map(f=>`<option ${f===x.forma?'selected':''}>${f}</option>`).join('')}</select>
       <input data-pv="${k}" inputmode="decimal" value="${String((x.valor||0).toFixed(2)).replace('.',',')}">${k?`<button class="btn sec sm" data-px="${k}">✕</button>`:'<span></span>'}</div>`).join('');
     const c = conta(), rest = r2(c.falt - totPg());
+    $('#aCpBox').style.display = pg.some(x => x.forma === 'Pix' && x.valor > 0) ? 'block' : 'none';
+    $('#aCpTxt').textContent = cp ? '✅ comprovante anexado' : '';
     $('#aSaldo').innerHTML = rest > 0.009 ? `<span>Fica faltando</span><b style="color:var(--bad)">${brl(rest)}</b>` : rest < -0.009 ? `<span>Troco</span><b>${brl(-rest)}</b>` : `<span>Pagamento</span><b style="color:var(--ok)">quitado</b>`;
   };
   $('#aPg').addEventListener('change', e => {
@@ -417,8 +427,9 @@ function modalAcerto(p, st){
   $('#aPix').onclick = () => {
     document.querySelectorAll('[data-pv]').forEach(el => { pg[+el.dataset.pv].valor = r2(num(el.value)); });
     const c = conta(), vPix = r2(pg.filter(x=>x.forma==='Pix').reduce((s,x)=>s+(x.valor||0),0));
-    modalPix(p, vPix || c.falt).then(() => { const x = $('#pxX'); if (x) { x.textContent = 'Voltar ao acerto'; x.onclick = () => { fecharModal(); modalAcerto(p, {it, pg, tipo, valorEditado}); }; } });
+    modalPix(p, vPix || c.falt).then(() => { const x = $('#pxX'); if (x) { x.textContent = 'Voltar ao acerto'; x.onclick = () => { fecharModal(); modalAcerto(p, {it, pg, tipo, valorEditado, cp}); }; } });
   };
+  $('#aCp').onclick = async () => { const r = await escolherComprovante(p); if (r) { cp = r; drawPg(); } };
   $('#aNada').onclick = () => { it.forEach(i=>i.dev=0); draw(); };
   $('#aTudo').onclick = () => { it.forEach(i=>i.dev=i.qtd); draw(); };
   $('#aX').onclick = fecharModal;
@@ -434,7 +445,7 @@ function modalAcerto(p, st){
       if (segunda) p.recebido2 = r2((p.recebido2||0)+v); else p.recebido = r2((p.recebido||0)+v);
       let resto = v;
       for (const x of pg) { const val = r2(Math.min(x.valor||0, resto)); if (val <= 0) continue; resto = r2(resto - val);
-        p.historico.push({data:hoje(), valor:val, tipo: segunda ? 'Acerto (2ª cobrança)' : 'Acerto', forma:x.forma}); }
+        p.historico.push({data:hoje(), valor:val, tipo: segunda ? 'Acerto (2ª cobrança)' : 'Acerto', forma:x.forma, por: D.cfg.vendedor, ...(x.forma === 'Pix' && cp ? {comprovante: cp} : {})}); }
     }
     p.acerto = {data: hoje(), hora: new Date().toTimeString().slice(0,5), troco};
     if (c.ficou === 0 && pagoAntes + v <= 0.009) p.status = 'Devolveu';
@@ -450,6 +461,89 @@ function modalAcerto(p, st){
     telaAtual==='mapa' ? renderMapa() : renderCobranca();
   };
   draw();
+}
+
+/* ---------- comprovantes de Pix (foto -> Google Drive) ---------- */
+const idb = (() => {
+  let dbp;
+  const abrir = () => dbp ||= new Promise((ok, erro) => { const r = indexedDB.open('rotaComprovantes', 1); r.onupgradeneeded = () => r.result.createObjectStore('cp', {keyPath:'id'}); r.onsuccess = () => ok(r.result); r.onerror = () => erro(r.error); });
+  const tx = async (modo, fn) => { const db = await abrir(); return new Promise((ok, erro) => { const t = db.transaction('cp', modo); const s = t.objectStore('cp'); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => erro(t.error); }); };
+  return { put: o => tx('readwrite', s => s.put(o)), get: id => tx('readonly', s => s.get(id)), all: () => tx('readonly', s => s.getAll()), del: id => tx('readwrite', s => s.delete(id)) };
+})();
+function escolherArquivo(){ return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => ok(i.files[0] || null); i.click(); }); }
+async function reduzirImagem(file, max = 1100){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, erro) => { const im = new Image(); im.onload = () => ok(im); im.onerror = erro; im.src = url; });
+    const k = Math.min(1, max / Math.max(img.width, img.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(img.width*k); cv.height = Math.round(img.height*k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.72);
+  } finally { URL.revokeObjectURL(url); }
+}
+async function escolherComprovante(p){
+  const f = await escolherArquivo(); if (!f) return null;
+  try {
+    const dataUrl = await reduzirImagem(f);
+    const id = 'cp' + uid();
+    const nome = `${(p.numero || p.id).replace(/\W/g,'')}_${p.cliente.split(' ')[0].replace(/\W/g,'')}_${hoje()}_${id}.jpg`;
+    await idb.put({id, nome, dataUrl, pedido: p.id});
+    toast('Comprovante anexado');
+    agendarNuvem(3000);
+    return {id, nome, url: null};
+  } catch(e){ toast('Não consegui ler essa imagem.'); return null; }
+}
+async function verComprovante(c, voltar){
+  let src = c.url ? '' : '';
+  const loc = await idb.get(c.id).catch(() => null);
+  if (loc) src = loc.dataUrl;
+  abrirModal(`<h3>Comprovante do Pix</h3>${src ? `<img src="${src}" style="width:100%;border-radius:10px">` : c.url ? `<p><a class="btn" target="_blank" rel="noopener" href="${esc(c.url)}">Abrir no Google Drive</a></p>` : '<p class="mut">Ainda não enviado.</p>'}
+    ${c.url && src ? `<p><a target="_blank" rel="noopener" href="${esc(c.url)}">Abrir no Google Drive</a></p>` : ''}
+    <div class="btns"><button class="btn sec" id="cvX">Voltar</button></div>`);
+  $('#cvX').onclick = () => voltar ? voltar() : fecharModal();
+}
+async function enviarComprovantes(){
+  let lista = []; try { lista = (await idb.all()) || []; } catch(e){ return; }
+  for (const c of lista) {
+    if (c.url) continue;
+    const j = await chamarNuvem('POST', {arquivo: {nome: c.nome, mime: 'image/jpeg', base64: c.dataUrl}});
+    if (!j.ok) throw new Error(j.erro || 'erro');
+    c.url = j.url; await idb.put(c);
+    for (const p of D.pedidos) for (const h of p.historico) if (h.comprovante && h.comprovante.id === c.id && !h.comprovante.url) { h.comprovante.url = j.url; p.alterado = new Date().toISOString(); }
+  }
+  gravarLocal();
+}
+
+/* ---------- caixa do vendedor: dinheiro em mãos e depósitos ---------- */
+const EM_MAOS = ['Dinheiro','Cartão de débito','Cartão de crédito'];
+function caixaVendedor(v){
+  let din = 0, cart = 0;
+  for (const p of D.pedidos) { if (p.teste) continue; for (const h of p.historico) if (h.valor > 0 && (h.por || p.vendedor) === v) { if (h.forma === 'Dinheiro' || !h.forma) din += h.valor; else if (h.forma.startsWith('Cartão')) cart += h.valor; } }
+  const gas = D.gastos.filter(g => !g.teste && (g.pagoPor || g.vendedor) === v).reduce((s,g)=>s+g.valor,0);
+  const dep = D.depositos.filter(d => d.vendedor === v).reduce((s,d)=>s+d.valor,0);
+  return {din: r2(din), cart: r2(cart), gas: r2(gas), dep: r2(dep), maos: r2(din + cart - gas - dep)};
+}
+function modalDeposito(){
+  const v = D.cfg.vendedor; if (!v) { toast('Escolha o vendedor lá em cima.'); return; }
+  const c = caixaVendedor(v);
+  const meus = D.depositos.filter(d => d.vendedor === v).sort((a,b)=>b.data.localeCompare(a.data)).slice(0,6);
+  abrirModal(`<h3>Depositar na conta da empresa</h3>
+    <div class="tot"><span>Recebido em dinheiro</span><span>${brl(c.din)}</span></div>
+    ${c.cart?`<div class="tot"><span>Recebido no cartão (maquininha própria)</span><span>${brl(c.cart)}</span></div>`:''}
+    <div class="tot"><span>Gastos pagos por você</span><span>−${brl(c.gas)}</span></div>
+    <div class="tot"><span>Já depositado</span><span>−${brl(c.dep)}</span></div>
+    <div class="tot big"><span>Em mãos</span><span>${brl(c.maos)}</span></div>
+    <div class="row"><div><label>Valor depositado (R$)</label><input id="dV" inputmode="decimal" value="${String(Math.max(0,c.maos).toFixed(2)).replace('.',',')}"></div><div><label>Data</label><input id="dD" type="date" value="${hoje()}"></div></div>
+    <label>Observação</label><input id="dO" placeholder="ex.: Pix para a conta da empresa">
+    <div class="btns"><button class="btn ok" id="dOk">Registrar depósito</button><button class="btn sec" id="dX">Cancelar</button></div>
+    ${meus.length?'<h3>Últimos depósitos</h3>'+meus.map(d=>`<div class="tot"><span>${fmtData(d.data)} ${d.conferido?'<span class="pill p-Pago">conferido</span>':'<span class="pill p-Pendente">a conferir</span>'}</span><span>${brl(d.valor)}</span></div>`).join(''):''}`);
+  $('#dX').onclick = fecharModal;
+  $('#dOk').onclick = () => {
+    const val = r2(num($('#dV').value)); if (val <= 0) { toast('Valor inválido'); return; }
+    const agora = new Date().toISOString();
+    D.depositos.push({id: uid(), data: $('#dD').value || hoje(), vendedor: v, valor: val, obs: $('#dO').value.trim(), criado: agora, alterado: agora, conferido: false});
+    save(); fecharModal(); toast('Depósito registrado'); if (telaAtual === 'inicio') renderInicio();
+  };
 }
 
 /* ---------- links de navegação / WhatsApp ---------- */
@@ -684,6 +778,10 @@ function aplicarRemoto(itens){
       else if ((d.alterado||'') > (D.pedidos[k].alterado||'')) { D.pedidos[k] = d; mudou++; }
     } else if (it.tipo === 'gasto') {
       if (!D.gastos.find(x => x.id === it.id)) { D.gastos.push(d); mudou++; }
+    } else if (it.tipo === 'deposito') {
+      const k = D.depositos.findIndex(x => x.id === it.id);
+      if (k < 0) { D.depositos.push(d); mudou++; }
+      else if ((d.alterado||'') > (D.depositos[k].alterado||'')) { D.depositos[k] = d; mudou++; }
     } else if (it.tipo === 'semana') {
       const k = D.semanas.findIndex(x => x.id === it.id);
       if (k < 0) { D.semanas.push(d); mudou++; }
@@ -697,6 +795,7 @@ async function sincNuvem(manual){
   if (!navigator.onLine) { marcarPendentes(); if (manual) toast('Sem internet: envio sozinho quando voltar o sinal.'); return; }
   sincronizando = true;
   try {
+    try { await enviarComprovantes(); } catch(e) { /* tenta de novo depois */ }
     const marco = new Date().toISOString(), u = D.ultimaSync || '';
     const enviados = new Set(D.exclEnviados || []);
     const exclNovos = [...(D.excluidos||[]), ...(D.gastosExcluidos||[])].filter(id => !enviados.has(id));
@@ -704,6 +803,7 @@ async function sincNuvem(manual){
       ...D.pedidos.filter(p => !p.teste && (p.alterado||'') > u).map(p => ({tipo:'pedido', id:p.id, alterado:p.alterado, dados:p})),
       ...D.gastos.filter(g => !g.teste && (g.criado||'') > u).map(g => ({tipo:'gasto', id:g.id, alterado:g.criado, dados:g})),
       ...D.semanas.filter(s => (s.alterado||'') > u).map(s => ({tipo:'semana', id:s.id, alterado:s.alterado, dados:s})),
+      ...D.depositos.filter(d => (d.alterado||'') > u).map(d => ({tipo:'deposito', id:d.id, alterado:d.alterado, dados:d})),
       ...exclNovos.map(id => ({tipo:'excluido', id, alterado:marco}))
     ];
     if (itens.length) {
@@ -913,6 +1013,7 @@ function renderInicio(){
     <div class="hCard"><span class="ic">${ICO.box}</span><span><b>Carga da rota</b><small>${lev ? `${lev-ven} de ${lev} peças sobrando` : 'Nenhuma carga marcada'}</small></span><button class="btnDark" data-go="estoque">Conferir</button></div>
     ${atras.length ? card('atrasados', ICO.alert, 'Cobranças atrasadas', `${atras.length} pedido(s) · ${brl(atras.reduce((s,p)=>s+falta(p),0))} em saldo`, 'alert') : ''}
     ${segunda.length ? card('segunda', ICO.alert, 'Pedidos para 2ª cobrança', `${segunda.length} pedido(s) · ${brl(segunda.reduce((s,p)=>s+falta(p),0))} em saldo`, 'alert') : ''}
+    ${vend ? (() => { const cx = caixaVendedor(vend); return `<div class="hCard"><span class="ic">${ICO.gasto}</span><span><b>Em mãos: ${brl(cx.maos)}</b><small>dinheiro${cx.cart?' + cartão':''} recebido − gastos − depósitos</small></span><button class="btnDark" data-go="deposito">Depositar</button></div>`; })() : ''}
     ${card('abertos', ICO.cifrao, 'A receber', `${abertos.length} cliente(s) · ${brl(abertos.reduce((s,p)=>s+falta(p),0))}`)}
     <div class="tiles">
       <button class="tile dark ${pend&&(!nuvemOk()||!navigator.onLine)?'pend':''}" data-go="sync"><span class="ic">${ICO.sync}</span><span><b>Sincronizar</b><small>${nuvemOk() ? (pend ? pend+' para enviar' : 'Automático · em dia') : (pend ? pend+' alteração(ões) não enviada(s)' : 'Tudo enviado')}</small></span></button>
@@ -927,6 +1028,7 @@ $('#inicio').addEventListener('click', e => {
   if (['hoje','atrasados','segunda','abertos'].includes(g)) { filtroCob = g; fVend = D.cfg.vendedor || ''; irPara('cobranca'); }
   else if (g === 'sync') (nuvemOk() ? sincNuvem(true) : sincronizar()).then(() => renderInicio());
   else if (g === 'semana') { const s = semAtual(); modalSemana(s); }
+  else if (g === 'deposito') modalDeposito();
   else irPara(g);
 });
 
