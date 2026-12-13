@@ -294,9 +294,71 @@ async function novaFoto(camera, nome){
     return {id, nome: arq, thumb, url: null};
   } catch(e){ toast('Não consegui ler essa foto.'); return null; }
 }
+/* ---------- áudio da explicação do pedido ---------- */
+let audioPed = null, gravador = null, gravChunks = [], gravIni = 0, gravTimer = null, gravStream = null;
+const fmtDur = s => `${Math.floor(s/60)}:${pad(Math.floor(s%60))}`;
+function roteiroHTML(){
+  const venc = $('#fVenc').value || semAtual().cobrar, rev = $('#fTipo').value === 'revenda';
+  return `<ol style="margin:0;padding-left:18px">
+    <li>Apresente-se: "Sou ${esc(D.cfg.vendedor || '…')}, da ${esc(D.cfg.loja)}."</li>
+    <li>As peças ficam com a senhora agora e o acerto é no dia <b>${fmtData(venc)}</b>.</li>
+    <li>${rev ? 'Revenda: do que a senhora vender, fica com <b>30% de comissão</b>. O que não vender, devolve no acerto.' : 'Pagando no dia do acerto, a senhora tem <b>30% de desconto</b> sobre o preço da tabela.'}</li>
+    <li>No dia do acerto pode devolver as peças que não quiser ficar.</li>
+    <li>Pagamento em dinheiro ou Pix (o QR Code vem no pedido). Não trabalhamos com cheque nem boleto.</li>
+    <li>Não tem segundo prazo. Se for viajar, deixe o dinheiro e as peças com alguém de confiança.</li>
+    <li>Pergunte: "A senhora entendeu e concorda?" e espere ela responder.</li></ol>`;
+}
+$('#bRoteiro').addEventListener('click', () => { const r = $('#roteiro'), on = r.style.display === 'none'; r.innerHTML = on ? roteiroHTML() : ''; r.style.display = on ? 'block' : 'none'; });
+async function desenharAudio(){
+  const el = $('#audArea'); if (!el) return;
+  if (gravador) el.innerHTML = `<button type="button" class="gravBtn on" id="bGrav"><i></i> Parar gravação · <span id="gravT">${fmtDur((Date.now()-gravIni)/1000)}</span></button>`;
+  else if (audioPed) {
+    let src = ''; try { const r = await idb.get(audioPed.id); src = r?.dataUrl || ''; } catch(e){}
+    el.innerHTML = `<div class="audOk">${src ? `<audio controls preload="metadata" src="${src}"></audio>` : ''}<span class="mut">${fmtDur(audioPed.dur)}</span><button type="button" class="btn sec sm" id="bAudDel" aria-label="Apagar áudio">✕</button></div>
+      <button type="button" class="btn sec sm" id="bGrav" style="margin-top:8px">🎙 Gravar de novo</button>`;
+  } else el.innerHTML = `<button type="button" class="gravBtn" id="bGrav"><i></i> Gravar áudio</button>`;
+  $('#bGrav').onclick = () => gravador ? pararGravacao() : iniciarGravacao();
+  if ($('#bAudDel')) $('#bAudDel').onclick = () => { idb.del(audioPed.id).catch(()=>{}); audioPed = null; desenharAudio(); };
+}
+async function iniciarGravacao(){
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { toast('Este celular não deixa gravar pelo app.'); return; }
+  try { gravStream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); }
+  catch(e){ toast('Libere o microfone para o app nas configurações do celular.'); return; }
+  const tipos = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'];
+  const mime = tipos.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+  gravChunks = [];
+  try { gravador = new MediaRecorder(gravStream, mime ? {mimeType: mime, audioBitsPerSecond: 32000} : {}); }
+  catch(e){ gravador = new MediaRecorder(gravStream); }
+  gravador.ondataavailable = e => { if (e.data && e.data.size) gravChunks.push(e.data); };
+  gravador.onstop = salvarGravacao;
+  gravador.start(1000); gravIni = Date.now();
+  gravTimer = setInterval(() => { const t = $('#gravT'); if (t) t.textContent = fmtDur((Date.now()-gravIni)/1000); if (Date.now() - gravIni > 600000) pararGravacao(); }, 500);
+  desenharAudio();
+}
+function pararGravacao(){ if (!gravador) return; clearInterval(gravTimer); try { gravador.stop(); } catch(e){ salvarGravacao(); } gravStream?.getTracks().forEach(t => t.stop()); }
+async function salvarGravacao(){
+  const mime = ((gravador && gravador.mimeType) || gravChunks[0]?.type || 'audio/webm').split(';')[0];
+  const dur = Math.max(1, Math.round((Date.now()-gravIni)/1000)); gravador = null;
+  const blob = new Blob(gravChunks, {type: mime}); gravChunks = [];
+  if (!blob.size) { toast('Não gravou nada. Tente de novo.'); desenharAudio(); return; }
+  const dataUrl = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+  if (audioPed) idb.del(audioPed.id).catch(()=>{});
+  const id = 'au' + uid(), ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+  try { await idb.put({id, nome: `audio_${hoje()}_${id}.${ext}`, dataUrl, mime, pasta: 'Audios pedidos', rascunho: true}); }
+  catch(e){ toast('Não consegui guardar o áudio no celular.'); desenharAudio(); return; }
+  audioPed = {id, dur, mime, ext, url: null};
+  toast('Áudio gravado'); desenharAudio();
+}
+async function playerAudio(a, alvo){
+  const el = $(alvo); if (!el) return;
+  let src = ''; try { const r = await idb.get(a.id); src = r?.dataUrl || ''; } catch(e){}
+  el.innerHTML = src ? `<audio controls preload="metadata" src="${src}" style="width:100%"></audio>${a.url ? `<a class="mut" target="_blank" rel="noopener" href="${esc(a.url)}">abrir no Google Drive</a>` : ''}`
+    : a.url ? `<a class="btn sec sm" target="_blank" rel="noopener" href="${esc(a.url)}">▶ Ouvir no Google Drive</a>` : '<span class="mut">O áudio está no celular de quem gravou e ainda não subiu para a nuvem.</span>';
+}
+
 function limparPedido(){
   ['#fCli','#fCpf','#fNasc','#fInd','#fCep','#fEnd','#fNum','#fComp','#fTel','#fBai','#fRef','#fObs','#fEnt'].forEach(s => $(s).value='');
-  $('#fEndTipo').value = 'Casa'; fotoCli = null; contatosF = []; posCli = null;
+  $('#fEndTipo').value = 'Casa'; fotoCli = null; contatosF = []; posCli = null; audioPed = null; desenharAudio(); $('#roteiro').style.display = 'none';
   desenharContatos(); desenharFotoCad(); avisoCliente(null);
   carrinho = []; renderCarrinho();
   $('#fVenc').value = semAtual().cobrar || somaDias(hoje(), PRAZO);
@@ -308,6 +370,7 @@ $('#bSalvar').addEventListener('click', () => {
   if (!cli) { toast('Coloque o nome da cliente.'); $('#fCli').focus(); return; }
   if (!carrinho.length) { toast('Adicione pelo menos um produto.'); return; }
   if (carrinho.some(i => !i.preco)) { toast('Tem produto sem preço. Toque no preço para definir.'); return; }
+  if (gravador) { toast('Pare a gravação do áudio antes de salvar.'); return; }
   const salvar = (local) => {
     const tot = r2(carrinho.reduce((a,i)=>a+i.qtd*i.preco,0));
     const ent = r2(num($('#fEnt').value));
@@ -320,6 +383,7 @@ $('#bSalvar').addEventListener('click', () => {
       endereco: [rua, nEnd].filter(Boolean).join(', ') + (comp ? ' - ' + comp : ''), referencia: $('#fRef').value.trim(),
       end: {tipo: $('#fEndTipo').value, cep: $('#fCep').value.trim(), rua, num: nEnd, comp},
       foto: fotoCli ? {...fotoCli} : null,
+      audio: audioPed ? {...audioPed} : null,
       lat: local?.lat ?? null, lng: local?.lng ?? null, precisaoGps: local?.prec ?? null,
       itens: carrinho.map(i => ({...i})), totalTabela: tot, aReceber: r2(tot*(1-DESC)),
       entrada: ent, vencimento: $('#fVenc').value || semAtual().cobrar,
@@ -328,6 +392,7 @@ $('#bSalvar').addEventListener('click', () => {
       historico: ent ? [{data: hoje(), valor: ent, tipo: 'Entrada', forma: 'Dinheiro', por: D.cfg.vendedor}] : [], alterado: new Date().toISOString()
     };
     if (p.foto && !p.foto.url) { const nm = `${cli.replace(/[^\wÀ-ú ]/g,'').trim().replace(/\s+/g,'_')}_${soDig(p.cpf) || 'sem-cpf'}_${p.foto.id}.jpg`; p.foto.nome = nm; idb.get(p.foto.id).then(r => { if (r && !r.url) { r.nome = nm; return idb.put(r); } }).catch(()=>{}); }
+    if (p.audio) { const nm = `Pedido_${p.numero.replace(/\W/g,'')}_${cli.replace(/[^\wÀ-ú ]/g,'').trim().replace(/\s+/g,'_')}_${p.audio.id}.${p.audio.ext}`; p.audio.nome = nm; idb.get(p.audio.id).then(r => { if (r) { r.nome = nm; r.rascunho = false; return idb.put(r); } }).then(() => agendarNuvem(3000)).catch(()=>{}); }
     D.pedidos.push(p); save();
     const cid = $('#fCid').value; limparPedido(); $('#fCid').value = cid;  // mantém a cidade
     abrirModal(`<h3>Pedido ${esc(p.numero)} salvo!</h3><p class="mut">${esc(p.cliente)} · a receber ${brl(p.aReceber)} em ${fmtData(p.vencimento)}</p>
@@ -505,6 +570,7 @@ function telaAcerto(p){
       ${p.lat!=null?'<div class="miniMap" id="aMap"></div>':''}
       <div class="btns">${botoesContato(p)}</div>
     </div>
+    ${p.audio ? `<div class="card"><div class="secT">🎙 Áudio da explicação <span class="mut" style="margin-left:auto">${fmtDur(p.audio.dur||0)}</span></div><div id="aAud" class="mut">carregando…</div></div>` : ''}
     <div class="card"><div class="secT">📝 Observação</div><textarea id="pgObs" placeholder="Anotação sobre este pedido…">${esc(p.obs||'')}</textarea></div>
     <div class="btns">
       <button class="btn acc" id="pgPrA">Imprimir acerto</button><button class="btn" style="background:#25d366" id="pgWaA">PDF do acerto no WhatsApp</button>
@@ -526,6 +592,7 @@ function telaAcerto(p){
   $('#pgPrA').onclick = () => imprimir(p, 'acerto'); $('#pgWaA').onclick = () => enviarWhats(p, 'acerto'); $('#pgPr').onclick = () => imprimir(p);
   if ($('#pgNao')) $('#pgNao').onclick = () => modalNaoPagou(p);
   $('#pgMais').onclick = () => modalDetalhe(p);
+  if (p.audio) playerAudio(p.audio, '#aAud');
   if (p.lat != null && typeof L !== 'undefined') setTimeout(() => {
     if (pgAtual !== p || !$('#aMap')) return;
     miniMap = L.map('aMap', {zoomControl:false, attributionControl:false}).setView([p.lat,p.lng], 16);
@@ -677,12 +744,13 @@ async function verComprovante(c, voltar, titulo = 'Comprovante do Pix'){
 async function enviarComprovantes(){
   let lista = []; try { lista = (await idb.all()) || []; } catch(e){ return; }
   for (const c of lista) {
-    if (c.url) continue;
-    const j = await chamarNuvem('POST', {arquivo: {nome: c.nome, mime: 'image/jpeg', base64: c.dataUrl, pasta: c.pasta || ''}});
+    if (c.url || c.rascunho) continue;
+    const j = await chamarNuvem('POST', {arquivo: {nome: c.nome, mime: c.mime || 'image/jpeg', base64: c.dataUrl, pasta: c.pasta || ''}});
     if (!j.ok) throw new Error(j.erro || 'erro');
     c.url = j.url; await idb.put(c);
     for (const p of D.pedidos) { for (const h of p.historico) if (h.comprovante && h.comprovante.id === c.id && !h.comprovante.url) { h.comprovante.url = j.url; p.alterado = new Date().toISOString(); }
-      if (p.foto && p.foto.id === c.id && !p.foto.url) { p.foto.url = j.url; p.alterado = new Date().toISOString(); } }
+      if (p.foto && p.foto.id === c.id && !p.foto.url) { p.foto.url = j.url; p.alterado = new Date().toISOString(); }
+      if (p.audio && p.audio.id === c.id && !p.audio.url) { p.audio.url = j.url; p.alterado = new Date().toISOString(); } }
   }
   gravarLocal();
 }
@@ -1233,7 +1301,7 @@ function renderTudo(){ hdr(); renderCarrinho(); if (telaAtual!=='pedido') irPara
 window.addEventListener('focus', () => { if (telaAtual==='inicio') renderInicio(); });
 $('#fVenc').value = semAtual().cobrar || somaDias(hoje(), PRAZO);
 $('#gData').value = hoje();
-renderTudo(); marcarPendentes(); pegarGps(); carregarCatalogoPadrao();
+renderTudo(); marcarPendentes(); pegarGps(); carregarCatalogoPadrao(); desenharAudio();
 if (temPix()) carregarJs(QRLIB).catch(()=>{});
 if (nuvemOk()) setTimeout(() => sincNuvem(), 1200);
 setInterval(() => sincNuvem(), 180000);
