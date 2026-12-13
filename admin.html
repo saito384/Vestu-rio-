@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rota Vestuário · Admin</title>
+<meta name="theme-color" content="#111a2a">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f1ea;--ink:#1c2423;--mut:#66706e;--pri:#111a2a;--acc:#e07a2f;--ok:#2e8b57;--warn:#d9a400;--bad:#c0392b;--line:#e3ded3}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:40px}
+header{background:var(--pri);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;flex:1}
+header small{display:block;font-weight:400;opacity:.75;font-size:12px}
+header select,header button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:8px 10px;font:inherit}
+header select option{color:#000}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:40}
+nav button{flex:none;border:1px solid var(--line);background:#fff;border-radius:99px;padding:8px 14px;font:inherit;font-weight:600;color:var(--mut)}
+nav button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+main{max-width:1000px;margin:0 auto;padding:14px}
+section{display:none}section.on{display:block}
+h2{font-size:20px;margin:6px 0 12px}h3{font-size:16px;margin:18px 0 8px}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.kpi{background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.kpi span{display:block;font-size:12px;color:var(--mut)}.kpi b{font-size:20px}
+.kpi.pos b{color:var(--ok)}.kpi.neg b{color:var(--bad)}
+.hero{border-radius:18px;padding:16px 18px;color:#fff;background:linear-gradient(135deg,#e8661c,#b8410f 60%,#8e2f0c);margin-bottom:12px}
+.hero span{font-size:12px;letter-spacing:.12em;font-weight:700;opacity:.9}.hero b{display:block;font-size:34px;letter-spacing:-.02em}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mut);font-weight:600}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.scroll{overflow-x:auto}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600;color:#fff;background:var(--mut)}
+.ok{background:var(--ok)}.warn{background:var(--warn);color:#222}.bad{background:var(--bad)}
+.btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:600;background:var(--pri);color:#fff;text-decoration:none;cursor:pointer}
+.btn.sec{background:#e8e4da;color:var(--ink)}.btn.okb{background:var(--ok)}.btn.badb{background:var(--bad)}.btn.sm{padding:6px 10px;font-size:13px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
+input,select,textarea{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.mut{color:var(--mut);font-size:13px}
+.late td{background:#fdf1ef}
+.login{max-width:420px;margin:60px auto;padding:20px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:99;display:none}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:90;display:none;align-items:center;justify-content:center;padding:14px}
+.modal.on{display:flex}.modal .box{background:#fff;border-radius:16px;max-width:520px;width:100%;max-height:90vh;overflow:auto;padding:16px}
+.bar{height:10px;border-radius:6px;background:#eee;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+#relatorio{display:none}
+@media print{
+  header,nav,.noprint,.btns,.toast{display:none!important}
+  body{background:#fff}
+  section{display:none!important}
+  #relatorio{display:block!important}
+  .card,.kpi{box-shadow:none;border:1px solid #ccc}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+<div class="modal" id="modal"><div class="box" id="mbox"></div></div>
+<script src="admin.js"></script>
+</body>
+</html>
