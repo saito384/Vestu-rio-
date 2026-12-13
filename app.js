@@ -6,6 +6,9 @@ const DESC = 0.30;            // desconto no recebimento
 const PRAZO = 45;             // dias até a cobrança
 const FORMAS = ['Dinheiro','Pix','Cartão de débito','Cartão de crédito'];
 const STATUS = ['Pendente','Pago','Pagou parcial','Não pagou','Pago na 2ª cobrança','Perda','Devolveu'];
+// Conta oficial da empresa. Fixa no código: não dá para trocar pelo app.
+const CONTA = {pixChave:'01a64f4f-70c6-4b67-a006-f6e2383ada67', pixNome:'ROTA VESTUARIO', pixCidade:'BONITO', titular:'67.647.767 DENNIS RICARDO SAITO', cnpj:'67.647.767/0001-88'};
+const linkIPValido = u => /^https:\/\/([a-z0-9-]+\.)*infinitepay\.(io|com\.br)\//i.test(String(u||''));
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27,9 +30,8 @@ function load(){
   D.cfg.vendedores ||= ['Hugo','Fernando','Dennis'];
   D.cfg.loja ||= 'Rota Vestuário';
   D.cfg.avisos ??= 'Não trabalhamos com cheque, boleto ou conta para depósito.\nNão haverá segundo prazo.\nPagamento adiantado via Pix: enviar o comprovante para o telefone da loja.\nEm caso de viagem, deixe o dinheiro e os produtos com uma pessoa de confiança para o acerto na data combinada.';
-  D.cfg.pixChave ??= '01a64f4f-70c6-4b67-a006-f6e2383ada67';
-  D.cfg.pixNome ??= 'ROTA VESTUARIO';
-  D.cfg.pixCidade ??= 'BONITO';
+  D.cfg.pixChave = CONTA.pixChave; D.cfg.pixNome = CONTA.pixNome; D.cfg.pixCidade = CONTA.pixCidade;
+  D.ipCob ||= {}; D.ipPag ||= {};
   D.seq ||= 0;
   if (D.cfg.vendedor && !D.cfg.vendedores.includes(D.cfg.vendedor)) D.cfg.vendedores.push(D.cfg.vendedor);
   D.semanas ||= [];
@@ -561,7 +563,8 @@ function telaAcerto(p){
     <button class="lnk" id="pgDev"><span class="avC" style="--c:#8a6fd1;width:40px;height:40px">↩</span><span><b>Devolução</b><small>${dev ? `${dev} de ${levou} peça(s) devolvida(s)` : `Nenhum produto devolvido · levou ${levou} peça(s)`}</small></span><span class="go">›</span></button>
     <div class="card">
       <div class="secT">💰 Pagamentos ${pgs.length?`<span class="mut">${pgs.length}</span>`:''}${falta(p)>0.009?'<button class="plus" id="pgAdd" aria-label="Lançar pagamento">+</button>':''}</div>
-      ${pgs.length ? pgs.map(({h,k})=>`<div class="pgItem"><span style="font-size:20px">${ICF[h.forma]||'💵'}</span><span><b>${esc(h.forma||'Dinheiro')}</b> <span class="mut">${fmtData(h.data)}${h.por?' · '+esc(h.por):''}</span>${h.forma==='Pix'?`<br>${h.comprovante?`<a href="#" class="chipBtn" style="background:#e3f2e8;color:var(--ok)" data-vc="${k}">✓ Comprovante</a>`:`<a href="#" class="chipBtn" data-ac="${k}">📎 Anexar comprovante</a>`}`:''}</span><b>${brl(h.valor)}</b></div>`).join('') : '<p class="mut" style="margin:6px 0">Nenhum pagamento ainda.</p>'}
+      ${pgs.length ? pgs.map(({h,k})=>`<div class="pgItem"><span style="font-size:20px">${ICF[h.forma]||'💵'}</span><span><b>${esc(h.forma||'Dinheiro')}</b> <span class="mut">${fmtData(h.data)}${h.por?' · '+esc(h.por):''}</span>${h.verificado?`<br><span class="chipBtn" style="background:#e3f2e8;color:var(--ok)">🔒 confirmado InfinitePay${h.parcelas>1?' · '+h.parcelas+'x':''}</span>${h.comprovante?.url?` <a class="mut" target="_blank" rel="noopener" href="${esc(h.comprovante.url)}">recibo</a>`:''}`:h.forma==='Pix'?`<br>${h.comprovante?`<a href="#" class="chipBtn" style="background:#e3f2e8;color:var(--ok)" data-vc="${k}">✓ Comprovante</a>`:`<a href="#" class="chipBtn" data-ac="${k}">📎 Anexar comprovante</a>`}`:''}</span><b>${brl(h.valor)}</b></div>`).join('') : '<p class="mut" style="margin:6px 0">Nenhum pagamento ainda.</p>'}
+      ${Object.values(D.ipCob).filter(c => c.pedidoId === p.id && !D.ipPag[c.order_nsu]).map(c => `<div class="pgItem"><span style="font-size:20px">💠</span><span><b>InfinitePay</b> <span class="mut">aguardando pagamento</span></span><button class="btn sec sm" data-ipc="${esc(c.order_nsu)}">${brl(c.valor)} ›</button></div>`).join('')}
       ${falta(p)>0.009?'<div class="btns"><button class="btn ok full" id="pgAdd2">Lançar pagamento</button></div>':''}
     </div>
     <div class="card">
@@ -593,6 +596,7 @@ function telaAcerto(p){
   if ($('#pgNao')) $('#pgNao').onclick = () => modalNaoPagou(p);
   $('#pgMais').onclick = () => modalDetalhe(p);
   if (p.audio) playerAudio(p.audio, '#aAud');
+  document.querySelectorAll('#page [data-ipc]').forEach(b => b.onclick = () => modalCobrancaIP(p, D.ipCob[b.dataset.ipc]));
   if (p.lat != null && typeof L !== 'undefined') setTimeout(() => {
     if (pgAtual !== p || !$('#aMap')) return;
     miniMap = L.map('aMap', {zoomControl:false, attributionControl:false}).setView([p.lat,p.lng], 16);
@@ -674,6 +678,8 @@ function modalPagamento(p, st){
       <div class="bd"><label>Valor do Pix (R$)</label><input id="lpVP" inputmode="decimal" value="${fmt(v0)}">
         <div class="btns"><button class="btn sec sm" id="lpQr">▦ Mostrar QR Code</button><button class="btn sec sm" id="lpCp">📎 ${cp?'✅ Comprovante anexado':'Anexar comprovante'}</button></div>
         <div class="btns"><button class="btn ok full" data-ok="Pix">Confirmar Pix recebido</button></div></div></div>
+    <div class="opt" data-o="IP"><button><span class="ic">💠</span><span><b>InfinitePay · Pix ou cartão até 12x</b><small>Gera link e QR Code. O app confirma sozinho quando o dinheiro cair</small></span></button>
+      <div class="bd"><label>Valor a cobrar (R$)</label><input id="lpVI" inputmode="decimal" value="${fmt(v0)}"><div class="mut">No parcelado, os juros são pagos pela cliente.</div><button class="btn ok full" id="lpIP" style="margin-top:10px">Gerar cobrança</button></div></div>
     <div class="opt" data-o="Cartão"><button><span class="ic">💳</span><span><b>Cartão</b><small>Só se o vendedor tiver maquininha própria</small></span></button>
       <div class="bd"><div class="seg" id="lpCt"><button data-c="Cartão de débito" class="on">Débito</button><button data-c="Cartão de crédito">Crédito</button></div>
         <label>Valor (R$)</label><input id="lpVC" inputmode="decimal" value="${fmt(v0)}"><button class="btn ok full" data-ok="Cartão" style="margin-top:10px">Confirmar cartão</button></div></div>`);
@@ -687,6 +693,21 @@ function modalPagamento(p, st){
   $('#lpX').onclick = fecharModal;
   $('#lpQr').onclick = () => { const v = r2(num($('#lpVP').value)); modalPix(p, v).then(() => { const x = $('#pxX'); if (x) { x.textContent = 'Voltar ao pagamento'; x.onclick = () => modalPagamento(p, {aberto:'Pix', cp, valor:v}); } }); };
   $('#lpCp').onclick = async () => { const r = await escolherComprovante(p); if (r) { cp = r; $('#lpCp').textContent = '📎 ✅ Comprovante anexado'; } };
+  $('#lpIP').onclick = async () => {
+    const v = r2(num($('#lpVI').value));
+    if (v < 1) { toast('Valor mínimo R$ 1,00'); return; }
+    if (v > saldo + 0.009) { toast('Valor maior que o saldo.'); return; }
+    if (!nuvemOk()) { toast('Ligue a sincronização da nuvem (⚙) para usar a InfinitePay.'); return; }
+    if (!navigator.onLine) { toast('Precisa de internet para gerar a cobrança.'); return; }
+    const b = $('#lpIP'); b.disabled = true; b.textContent = 'Gerando…';
+    try {
+      const j = await chamarNuvem('POST', {vendedor: D.cfg.vendedor, cobrarIP: {pedidoId: p.id, numero: p.numero, cliente: p.cliente, valor: v}});
+      if (!j.ok) throw new Error(j.erro || 'erro');
+      if (!linkIPValido(j.cobranca?.url)) throw new Error('Link bloqueado: não é da InfinitePay.');
+      D.ipCob[j.cobranca.order_nsu] = j.cobranca; gravarLocal();
+      modalCobrancaIP(p, j.cobranca);
+    } catch(e){ b.disabled = false; b.textContent = 'Gerar cobrança'; toast(String(e.message) === 'senha' ? 'Senha da nuvem errada.' : String(e.message || 'Não consegui gerar.')); }
+  };
   document.querySelectorAll('#mbox [data-ok]').forEach(b => b.onclick = () => {
     const o = b.dataset.ok;
     const forma = o === 'Cartão' ? cartao : o;
@@ -700,6 +721,53 @@ function modalPagamento(p, st){
     fecharModal(); redesenhar(p);
     if (tr) toast(`Pagamento lançado · troco ${brl(tr)}`); else toast(falta(p) <= 0.009 ? 'Quitado! Toque em ✓ para imprimir' : `Pagamento lançado · falta ${brl(falta(p))}`);
   });
+}
+
+/* ---------- InfinitePay: cobrança com confirmação automática ---------- */
+let ipAberto = null, ipTimer = null;
+async function modalCobrancaIP(p, c){
+  if (!linkIPValido(c.url)) { toast('Link bloqueado: não é da InfinitePay.'); return; }
+  try { await carregarJs(QRLIB); } catch(e){}
+  const img = qrDataUrl(c.url), n = waNum(p.telefone);
+  const msg = `Olá, ${p.cliente.split(' ')[0]}! Segue o link para pagar ${brl(c.valor)} (pedido ${p.numero||''}) por Pix ou cartão em até 12x. O recebedor é ${CONTA.titular}:\n${c.url}`;
+  ipAberto = c.order_nsu;
+  abrirModal(`<div class="mH">💠 Cobrança InfinitePay<button id="ipX">×</button></div>
+    <div class="tot big"><span>${esc(p.cliente)}</span><span>${brl(c.valor)}</span></div>
+    <div id="ipSt"></div>
+    ${img ? `<img class="pixQr" src="${img}" alt="QR Code do pagamento">` : ''}
+    <p class="mut" style="text-align:center">A cliente aponta a câmera do celular para o QR Code ou abre o link</p>
+    <div class="aviso ok">🔒 Recebedor: <b>${esc(CONTA.titular)}</b> (InfinitePay). Se na tela de pagamento aparecer outro nome, não pague.</div>
+    <div class="btns">${n ? `<a class="btn" style="background:#25d366" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}">Mandar link no WhatsApp</a>` : ''}<button class="btn sec" id="ipCp">Copiar link</button><a class="btn sec" target="_blank" rel="noopener" href="${esc(c.url)}">Abrir</a></div>
+    <div class="btns"><button class="btn sec full" id="ipV">Já pagou? Verificar agora</button></div>`);
+  const st = () => { const el = $('#ipSt'); if (!el) return; const pg = D.ipPag[c.order_nsu];
+    el.innerHTML = pg ? `<div class="aviso ok" style="font-size:16px">✅ <b>Pagamento confirmado pela InfinitePay</b><br>${brl(pg.valor)} · ${pg.metodo === 'pix' ? 'Pix' : 'Cartão ' + (pg.parcelas > 1 ? pg.parcelas + 'x' : 'à vista')}</div>`
+      : `<div class="aviso" style="background:#fdf3e1;color:#7a4b00">⏳ Aguardando pagamento… o app confere sozinho.</div>`; };
+  st();
+  $('#ipX').onclick = () => { ipAberto = null; fecharModal(); redesenhar(p); };
+  $('#ipCp').onclick = async () => { try { await navigator.clipboard.writeText(c.url); toast('Link copiado'); } catch(e){ prompt('Copie o link:', c.url); } };
+  $('#ipV').onclick = async () => { await sincNuvem(true); st(); };
+  clearInterval(ipTimer); const ini = Date.now();
+  ipTimer = setInterval(async () => {
+    if (ipAberto !== c.order_nsu || !$('#modal').classList.contains('on') || Date.now() - ini > 900000) { clearInterval(ipTimer); return; }
+    await sincNuvem(); st(); if (D.ipPag[c.order_nsu]) clearInterval(ipTimer);
+  }, 8000);
+}
+// Pagamento confirmado pela nuvem (que perguntou à InfinitePay) entra sozinho no pedido. Idempotente.
+function reconciliarIP(){
+  let novos = 0;
+  for (const nsu in D.ipPag) {
+    const pg = D.ipPag[nsu], p = D.pedidos.find(x => x.id === pg.pedidoId);
+    if (!p || p.historico.some(h => h.ipNsu === nsu)) continue;
+    const segunda = p.status === 'Não pagou';
+    if (segunda) p.recebido2 = r2((p.recebido2||0) + pg.valor); else p.recebido = r2((p.recebido||0) + pg.valor);
+    p.historico.push({data: String(pg.verificadoEm||'').slice(0,10) || hoje(), valor: pg.valor, tipo: segunda ? 'Acerto (2ª cobrança)' : 'Acerto',
+      forma: pg.metodo === 'pix' ? 'Pix' : 'Cartão de crédito', via: 'InfinitePay', verificado: true, ipNsu: nsu, parcelas: pg.parcelas || 1,
+      por: pg.vendedor || p.vendedor, ...(pg.recibo ? {comprovante: {id: nsu, nome: 'recibo InfinitePay', url: pg.recibo}} : {})});
+    marcarAcerto(p); recalcStatus(p); p.alterado = new Date().toISOString(); novos++;
+    toast(`✅ Pagamento confirmado: ${p.cliente.split(' ')[0]} · ${brl(pg.valor)}`);
+  }
+  if (novos) { save(); if (pgAtual) telaAcerto(pgAtual); }
+  return novos;
 }
 
 /* ---------- comprovantes de Pix (foto -> Google Drive) ---------- */
@@ -759,7 +827,7 @@ async function enviarComprovantes(){
 const EM_MAOS = ['Dinheiro','Cartão de débito','Cartão de crédito'];
 function caixaVendedor(v){
   let din = 0, cart = 0;
-  for (const p of D.pedidos) { if (p.teste) continue; for (const h of p.historico) if (h.valor > 0 && (h.por || p.vendedor) === v) { if (h.forma === 'Dinheiro' || !h.forma) din += h.valor; else if (h.forma.startsWith('Cartão')) cart += h.valor; } }
+  for (const p of D.pedidos) { if (p.teste) continue; for (const h of p.historico) if (h.valor > 0 && (h.por || p.vendedor) === v) { if (h.via) continue; if (h.forma === 'Dinheiro' || !h.forma) din += h.valor; else if (h.forma.startsWith('Cartão')) cart += h.valor; } }
   const gas = D.gastos.filter(g => !g.teste && (g.pagoPor || g.vendedor) === v).reduce((s,g)=>s+g.valor,0);
   const dep = D.depositos.filter(d => d.vendedor === v).reduce((s,d)=>s+d.valor,0);
   return {din: r2(din), cart: r2(cart), gas: r2(gas), dep: r2(dep), maos: r2(din + cart - gas - dep)};
@@ -904,8 +972,7 @@ $('#bCfg').addEventListener('click', () => {
     <label>Telefone da loja no pedido (opcional)</label><input id="cFone" inputmode="tel" value="${esc(D.cfg.fone||'')}">
     <label>Avisos no rodapé do pedido</label><textarea id="cAv" style="min-height:110px">${esc(D.cfg.avisos||'')}</textarea>
     <h3>Pix</h3>
-    <label>Chave Pix</label><input id="cPix" value="${esc(D.cfg.pixChave||'')}">
-    <div class="row"><div><label>Nome do recebedor</label><input id="cPixN" maxlength="25" value="${esc(D.cfg.pixNome||'')}"></div><div><label>Cidade</label><input id="cPixC" maxlength="15" value="${esc(D.cfg.pixCidade||'')}"></div></div>
+    <div class="aviso ok">🔒 Chave Pix da empresa (fixa, não dá para trocar pelo app)<br><b>${esc(CONTA.pixChave)}</b><br>Recebedor: ${esc(CONTA.titular)} · CNPJ ${esc(CONTA.cnpj)}</div>
     <div class="btns"><button class="btn" id="cOk">Salvar</button></div>
     <h3>Semanas de cobrança</h3>
     ${D.semanas.map(s=>`<div class="item"><div><b>${esc(s.nome)}</b><div class="mut">cobrar em ${fmtData(s.cobrar)}</div></div><button class="btn sec sm" data-ed="${esc(s.id)}">Editar</button></div>`).join('')}
@@ -924,7 +991,7 @@ $('#bCfg').addEventListener('click', () => {
     <h3>Backup em arquivo</h3>
     <p class="mut">Gera um arquivo com tudo deste celular (para mandar pelo WhatsApp).</p>
     <div class="btns"><button class="btn sec" id="cSync">Exportar arquivo</button></div>`);
-  $('#cOk').onclick = () => { D.cfg.rota = $('#cR').value.trim() || 'Rota 1'; D.cfg.loja = $('#cLoja').value.trim() || 'Rota Vestuário'; D.cfg.fone = $('#cFone').value.trim(); D.cfg.avisos = $('#cAv').value.trim(); D.cfg.pixChave = $('#cPix').value.trim(); D.cfg.pixNome = $('#cPixN').value.trim(); D.cfg.pixCidade = $('#cPixC').value.trim(); save(); hdr(); fecharModal(); toast('Salvo'); renderTudo(); };
+  $('#cOk').onclick = () => { D.cfg.rota = $('#cR').value.trim() || 'Rota 1'; D.cfg.loja = $('#cLoja').value.trim() || 'Rota Vestuário'; D.cfg.fone = $('#cFone').value.trim(); D.cfg.avisos = $('#cAv').value.trim(); save(); hdr(); fecharModal(); toast('Salvo'); renderTudo(); };
   $('#cImp').onclick = () => $('#fileIn').click();
   $('#cNovaSem').onclick = () => modalSemana();
   $('#cTeste').onclick = () => { criarTeste(); fecharModal(); irPara('cobranca'); };
@@ -1023,6 +1090,10 @@ function aplicarRemoto(itens){
       const k = D.depositos.findIndex(x => x.id === it.id);
       if (k < 0) { D.depositos.push(d); mudou++; }
       else if ((d.alterado||'') > (D.depositos[k].alterado||'')) { D.depositos[k] = d; mudou++; }
+    } else if (it.tipo === 'cobrancaip') {
+      if (linkIPValido(d.url)) D.ipCob[it.id] = d;
+    } else if (it.tipo === 'pagamentoip') {
+      if (!D.ipPag[it.id]) { D.ipPag[it.id] = d; mudou++; }
     } else if (it.tipo === 'semana') {
       const k = D.semanas.findIndex(x => x.id === it.id);
       if (k < 0) { D.semanas.push(d); mudou++; }
@@ -1057,7 +1128,7 @@ async function sincNuvem(manual){
     const desde = D.nuvemDesde ? new Date(new Date(D.nuvemDesde).getTime() - 60000).toISOString() : '';
     const j2 = await chamarNuvem('GET', {desde});
     if (!j2.ok) throw new Error(j2.erro || 'erro');
-    const mudou = aplicarRemoto(j2.itens || []);
+    const mudou = aplicarRemoto(j2.itens || []) + reconciliarIP();
     D.nuvemDesde = j2.agora;
     gravarLocal(); marcarPendentes();
     if (mudou) renderTudo();
@@ -1126,7 +1197,7 @@ function viaHTML(p, via, modo){
     <hr>
     ${acerto ? `<div class="av">${falta(p)<=0.009?'Acerto quitado. Nada mais a pagar neste pedido.':`Fica pendente ${brl(falta(p))} para ${fmtData(vencAtual(p))}.`}</div>`
       : `<div class="av">Recebi as mercadorias acima e me comprometo a ${rev?'acertar as vendidas e devolver as não vendidas':'pagar '+brl(falta(p))} na data de retorno.</div>`}
-    ${temPix() && falta(p) > 0.009 && typeof qrcode !== 'undefined' ? `<hr><div class="t">*** PAGUE COM PIX ***</div><img class="qr" src="${qrDataUrl(pixCodigo(falta(p), p.numero||p.id.slice(-6)))}"><div class="c">Valor: ${brl(falta(p))}</div><div class="c" style="font-size:9px;word-break:break-all">Chave: ${esc(D.cfg.pixChave)}</div>` : ''}
+    ${temPix() && falta(p) > 0.009 && typeof qrcode !== 'undefined' ? `<hr><div class="t">*** PAGUE COM PIX ***</div><img class="qr" src="${qrDataUrl(pixCodigo(falta(p), p.numero||p.id.slice(-6)))}"><div class="c">Valor: ${brl(falta(p))}</div><div class="c" style="font-size:9px;word-break:break-all">Chave: ${esc(CONTA.pixChave)}</div><div class="c" style="font-size:9px">Recebedor: ${esc(CONTA.titular)}<br>CNPJ ${esc(CONTA.cnpj)} · confira antes de pagar</div>` : ''}
     ${D.cfg.avisos?`<hr><div class="av">${esc(D.cfg.avisos)}${D.cfg.fone?'\nTelefone '+esc(D.cfg.fone):''}</div>`:''}
     <div class="ass">${via==='empresa'?'Assinatura da cliente':'Assinatura do vendedor'}</div>
     <div class="c" style="margin-top:4px">— via ${via==='empresa'?'da loja':'da cliente'} —</div>
@@ -1138,14 +1209,14 @@ const semAcento = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').rep
 function crc16(s){ let c = 0xFFFF; for (let i=0;i<s.length;i++){ c ^= s.charCodeAt(i) << 8; for (let j=0;j<8;j++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return c.toString(16).toUpperCase().padStart(4,'0'); }
 function pixCodigo(valor, txid){
   const f = (id, v) => id + String(v.length).padStart(2,'0') + v;
-  const conta = f('00','br.gov.bcb.pix') + f('01', D.cfg.pixChave.trim());
+  const conta = f('00','br.gov.bcb.pix') + f('01', CONTA.pixChave);
   const tx = (String(txid||'').replace(/[^A-Za-z0-9]/g,'').slice(0,25)) || '***';
   let s = f('00','01') + f('26',conta) + f('52','0000') + f('53','986') + (valor>0 ? f('54', valor.toFixed(2)) : '')
-    + f('58','BR') + f('59', (semAcento(D.cfg.pixNome)||'RECEBEDOR').slice(0,25)) + f('60', (semAcento(D.cfg.pixCidade)||'BRASIL').slice(0,15))
+    + f('58','BR') + f('59', semAcento(CONTA.pixNome).slice(0,25)) + f('60', semAcento(CONTA.pixCidade).slice(0,15))
     + f('62', f('05', tx)) + '6304';
   return s + crc16(s);
 }
-const temPix = () => !!(D.cfg.pixChave && D.cfg.pixChave.trim());
+const temPix = () => true;
 function qrDataUrl(txt){ if (typeof qrcode === 'undefined') return ''; const q = qrcode(0,'M'); q.addData(txt); q.make(); return q.createDataURL(4, 2); }
 async function modalPix(p, valor){
   if (!temPix()) { toast('Cadastre a chave Pix em ⚙'); return; }
@@ -1158,6 +1229,7 @@ async function modalPix(p, valor){
     <div class="tot big"><span>Valor</span><span>${brl(valor)}</span></div>
     ${img?`<img class="pixQr" src="${img}" alt="QR Code Pix">`:'<p class="mut">Sem internet para desenhar o QR agora. Use o copia e cola abaixo.</p>'}
     <p class="mut" style="text-align:center">A cliente abre o app do banco → Pix → Ler QR Code</p>
+    <div class="aviso ok">✅ Antes de confirmar, o banco dela deve mostrar o recebedor <b>${esc(CONTA.titular)}</b>. Se aparecer outro nome, <b>não pague</b>.</div>
     <label>Pix copia e cola</label><textarea id="pxC" readonly style="font-size:12px;min-height:90px">${esc(cod)}</textarea>
     <div class="btns"><button class="btn" id="pxCp">Copiar código</button>${n?`<a class="btn" style="background:#25d366" target="_blank" rel="noopener" href="https://wa.me/${n.startsWith('55')&&n.length>=12?n:'55'+n}?text=${encodeURIComponent(`Olá, ${p.cliente.split(' ')[0]}! Segue o Pix de ${brl(valor)} (pedido ${p.numero||''}). Copie o código abaixo e cole no app do banco em Pix > Copia e cola:\n\n${cod}`)}">Mandar código no WhatsApp</a>`:''}<button class="btn sec" id="pxX">Fechar</button></div>
     <p class="mut">Depois que o Pix cair, lance o pagamento como "Pix" no Receber ou no Acerto.</p>`);
