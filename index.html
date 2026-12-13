@@ -173,6 +173,16 @@ label.req{color:var(--acc);font-weight:600}
 .miniMap{height:170px;border-radius:14px;overflow:hidden;z-index:1}
 .mH{background:#111a2a;color:#fff;margin:-18px -16px 12px;padding:14px 16px;border-radius:18px 18px 0 0;display:flex;align-items:center;font-weight:700;font-size:17px}
 .mH button{margin-left:auto;background:none;border:0;color:#fff;font-size:22px}
+.audBox{border:1.5px dashed #d7cfc0;border-radius:14px;padding:12px;margin-top:12px;background:#fbf9f5}
+.roteiro{background:#fff;border-radius:10px;padding:10px 12px;margin-top:8px;font-size:14px;line-height:1.5}
+.roteiro li{margin-bottom:4px}
+.gravBtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:14px;padding:14px;font:inherit;font-weight:700;font-size:16px;background:#c0392b;color:#fff;margin-top:10px}
+.gravBtn.on{background:#111a2a}
+.gravBtn i{width:14px;height:14px;border-radius:50%;background:#fff;display:inline-block}
+.gravBtn.on i{border-radius:3px;animation:pisca 1s infinite}
+@keyframes pisca{50%{opacity:.3}}
+.audOk{display:flex;align-items:center;gap:8px;margin-top:10px}
+.audOk audio{flex:1;height:40px}
 #cupom{display:none}
 .nomeLink{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
 .acI{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -273,6 +283,12 @@ label.req{color:var(--acc);font-weight:600}
     </div>
     <label for="fTipo">Tipo do pedido</label>
     <select id="fTipo"><option value="uso">Uso próprio – 30% de desconto no pagamento</option><option value="revenda">Revenda – cliente ganha 30% de comissão</option></select>
+    <div class="audBox">
+      <div class="secT">🎙 Áudio da explicação <button type="button" class="chipBtn" id="bRoteiro">Roteiro</button></div>
+      <div class="mut">Grave explicando para a cliente como funciona o nosso trabalho. Avise que está gravando.</div>
+      <div id="roteiro" class="roteiro" style="display:none"></div>
+      <div id="audArea"></div>
+    </div>
     <label for="fObs">Observações</label>
     <textarea id="fObs"></textarea>
     <div class="btns"><button class="btn acc full" id="bSalvar">Salvar pedido</button></div>
