@@ -13,8 +13,11 @@
 :root{--bg:#f4f1ea;--card:#fff;--ink:#1c2423;--mut:#66706e;--pri:#0f3d3e;--acc:#e07a2f;--ok:#2e8b57;--warn:#d9a400;--bad:#c0392b;--line:#e3ded3}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
-body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(var(--navH,76px) + 24px)}
-body.tPed{padding-bottom:calc(var(--navH,76px) + 100px)}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{padding-bottom:calc(var(--navH,76px) + 24px)!important}
+body.tPed main{padding-bottom:calc(var(--navH,76px) + 110px)!important}
+body.kb nav,body.kb .barSalvar{display:none!important}
+body.kb main{padding-bottom:40px!important}
 .barSalvar{position:fixed;left:0;right:0;bottom:var(--navH,76px);z-index:550;background:#fff;border-top:1px solid var(--line);box-shadow:0 -3px 10px rgba(0,0,0,.07);padding:10px 14px;display:none;align-items:center;gap:12px}
 body.tPed .barSalvar{display:flex}
 .barSalvar .tt{min-width:0}.barSalvar .tt b{display:block;font-size:18px;line-height:1.2}
@@ -388,6 +391,10 @@ label.req{color:var(--acc);font-weight:600}
     document.getElementById('barTot').textContent = linhas.length ? linhas[linhas.length - 1].lastElementChild.textContent : 'R$ 0,00';
     document.getElementById('barSub').textContent = n ? n + ' peça(s) · a receber' : 'nenhum produto';
   };
+  // teclado aberto: esconde as barras de baixo para não cobrir o campo
+  const digitando = el => el && el.matches && el.matches('input:not([type=date]):not([type=file]), textarea');
+  document.addEventListener('focusin', e => { if (digitando(e.target)) { document.body.classList.add('kb'); setTimeout(() => e.target.scrollIntoView({block: 'center'}), 300); } });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!digitando(document.activeElement)) document.body.classList.remove('kb'); }, 150));
   medir(); tela(); total();
   addEventListener('resize', medir); addEventListener('load', medir);
   new MutationObserver(tela).observe(ped, {attributes: true, attributeFilter: ['class']});
