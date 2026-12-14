@@ -40,7 +40,7 @@ function load(){
 }
 function gravarLocal(){ try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(e){ toast('Não consegui salvar no celular!'); } }
 function save(){ gravarLocal(); marcarPendentes(); agendarNuvem(); }
-function pendentes(){ const u = D.ultimaSync || ''; return D.pedidos.filter(p => !p.teste && (p.alterado||'') > u).length + D.gastos.filter(g => !g.teste && (g.criado||'') > u).length + (D.depositos||[]).filter(d => (d.alterado||'') > u).length; }
+function pendentes(){ const u = D.ultimaSync || ''; return D.pedidos.filter(p => !p.teste && (p.alterado||'') > u).length + D.gastos.filter(g => !g.teste && (g.alterado||g.criado||'') > u).length + (D.depositos||[]).filter(d => (d.alterado||'') > u).length; }
 function marcarPendentes(){ const b = document.getElementById('bSync'); if (!b) return; if (typeof telaAtual !== 'undefined' && telaAtual === 'inicio') setTimeout(() => renderInicio(), 0); const n = pendentes();
   if (nuvemOk()) { b.textContent = n ? (navigator.onLine ? `☁ Enviando ${n}…` : `☁ Sem sinal (${n})`) : '☁ Em dia'; b.classList.toggle('pend', n > 0 && !navigator.onLine); }
   else { b.textContent = n ? `Sincronizar (${n})` : 'Sincronizar'; b.classList.toggle('pend', n > 0); } }
@@ -817,6 +817,7 @@ async function enviarComprovantes(){
     for (const p of D.pedidos) { for (const h of p.historico) if (h.comprovante && h.comprovante.id === c.id && !h.comprovante.url) { h.comprovante.url = j.url; p.alterado = new Date().toISOString(); }
       if (p.foto && p.foto.id === c.id && !p.foto.url) { p.foto.url = j.url; p.alterado = new Date().toISOString(); }
       if (p.audio && p.audio.id === c.id && !p.audio.url) { p.audio.url = j.url; p.alterado = new Date().toISOString(); } }
+    for (const g of D.gastos) if (g.comprovante && g.comprovante.id === c.id && !g.comprovante.url) { g.comprovante.url = j.url; g.alterado = new Date().toISOString(); }
   }
   gravarLocal();
 }
@@ -915,19 +916,37 @@ function renderMapa(){
 }
 
 /* ---------- gastos ---------- */
+let cpGasto = null;
+$('#bGasto').parentElement.insertAdjacentHTML('beforebegin', '<div class="btns"><button type="button" class="btn sec full" id="gCp">📎 Anexar comprovante (foto da nota/recibo)</button></div><div id="gCpPrev" class="mut"></div>');
+function desenharCpGasto(){ $('#gCp').textContent = cpGasto ? '📎 ✅ Comprovante anexado (trocar)' : '📎 Anexar comprovante (foto da nota/recibo)'; $('#gCpPrev').innerHTML = cpGasto?.thumb ? `<img src="${cpGasto.thumb}" style="height:70px;border-radius:8px;margin-top:6px">` : ''; }
+async function novoCpGasto(){
+  const f = await escolherArquivo(); if (!f) return null;
+  try {
+    const dataUrl = await reduzirImagem(f), thumb = await reduzirImagem(f, 160, 0.6);
+    const id = 'cg' + uid(), nome = `Gasto_${hoje()}_${(D.cfg.vendedor||'vendedor').replace(/\W/g,'')}_${id}.jpg`;
+    await idb.put({id, nome, dataUrl, pasta: 'Comprovantes gastos'});
+    agendarNuvem(3000);
+    return {id, nome, url: null, thumb};
+  } catch(e){ toast('Não consegui ler essa imagem.'); return null; }
+}
+$('#gCp').addEventListener('click', async () => { const r = await novoCpGasto(); if (r) { cpGasto = r; desenharCpGasto(); toast('Comprovante anexado'); } });
 $('#bGasto').addEventListener('click', () => {
   const v = r2(num($('#gVal').value)); if (v <= 0) { toast('Coloque o valor do gasto.'); return; }
-  D.gastos.push({id:uid(), data:$('#gData').value||hoje(), rota:D.cfg.rota, vendedor:D.cfg.vendedor, categoria:$('#gCat').value, descricao:$('#gDesc').value.trim(), valor:v, pagoPor:$('#gPor').value.trim()||D.cfg.vendedor, criado:new Date().toISOString()});
-  save(); $('#gVal').value=''; $('#gDesc').value=''; toast('Gasto lançado!'); renderGastos();
+  const agora = new Date().toISOString();
+  D.gastos.push({id:uid(), data:$('#gData').value||hoje(), rota:D.cfg.rota, vendedor:D.cfg.vendedor, categoria:$('#gCat').value, descricao:$('#gDesc').value.trim(), valor:v, pagoPor:$('#gPor').value.trim()||D.cfg.vendedor, criado:agora, alterado:agora, comprovante: cpGasto ? {id:cpGasto.id, nome:cpGasto.nome, url:null} : null});
+  save(); $('#gVal').value=''; $('#gDesc').value=''; cpGasto = null; desenharCpGasto(); toast('Gasto lançado!'); renderGastos();
 });
 function renderGastos(){
   $('#gData').value ||= hoje(); $('#gPor').value ||= D.cfg.vendedor;
   const l = D.gastos.filter(g => g.rota === D.cfg.rota).sort((a,b)=>b.data.localeCompare(a.data));
   const tot = l.reduce((a,g)=>a+g.valor,0);
   $('#gLista').innerHTML = `<div class="card"><div class="tot big"><span>Total de gastos · ${esc(D.cfg.rota)}</span><span>${brl(tot)}</span></div>` +
-    (l.length ? l.map(g => `<div class="item"><div><b>${esc(g.categoria)}</b> <span class="mut">${fmtData(g.data)}</span><div class="mut">${esc(g.descricao)}${g.pagoPor?' · pago por '+esc(g.pagoPor):''}</div></div><div style="text-align:right">${brl(g.valor)}<br><button class="btn sec sm" data-g="${g.id}">Excluir</button></div></div>`).join('') : '<p class="empty">Nenhum gasto lançado nesta rota.</p>') + '</div>';
+    (l.length ? l.map(g => `<div class="item"><div><b>${esc(g.categoria)}</b> <span class="mut">${fmtData(g.data)}</span><div class="mut">${esc(g.descricao)}${g.pagoPor?' · pago por '+esc(g.pagoPor):''}</div>${g.comprovante?`<a href="#" class="chipBtn" style="background:#e3f2e8;color:var(--ok)" data-gv="${g.id}">✓ Comprovante</a>`:`<a href="#" class="chipBtn" data-ga="${g.id}">📎 Anexar comprovante</a>`}</div><div style="text-align:right">${brl(g.valor)}<br><button class="btn sec sm" data-g="${g.id}">Excluir</button></div></div>`).join('') : '<p class="empty">Nenhum gasto lançado nesta rota.</p>') + '</div>';
 }
-$('#gLista').addEventListener('click', e => {
+$('#gLista').addEventListener('click', async e => {
+  const gv = e.target.closest('[data-gv]'), ga = e.target.closest('[data-ga]');
+  if (gv) { e.preventDefault(); const g = D.gastos.find(x => x.id === gv.dataset.gv); if (g) verComprovante(g.comprovante, fecharModal, 'Comprovante do gasto'); return; }
+  if (ga) { e.preventDefault(); const g = D.gastos.find(x => x.id === ga.dataset.ga); const r = g && await novoCpGasto(); if (r) { g.comprovante = {id:r.id, nome:r.nome, url:null}; g.alterado = new Date().toISOString(); save(); renderGastos(); toast('Comprovante anexado'); } return; }
   const id = e.target.dataset.g; if (!id) return;
   abrirModal(`<h3>Excluir este gasto?</h3><div class="btns"><button class="btn bad" id="mS">Excluir</button><button class="btn sec" id="mN">Cancelar</button></div>`);
   $('#mN').onclick = fecharModal;
@@ -1083,7 +1102,9 @@ function aplicarRemoto(itens){
       if (k < 0) { D.pedidos.push(d); mudou++; }
       else if ((d.alterado||'') > (D.pedidos[k].alterado||'')) { D.pedidos[k] = d; mudou++; }
     } else if (it.tipo === 'gasto') {
-      if (!D.gastos.find(x => x.id === it.id)) { D.gastos.push(d); mudou++; }
+      const k = D.gastos.findIndex(x => x.id === it.id);
+      if (k < 0) { D.gastos.push(d); mudou++; }
+      else if ((d.alterado||d.criado||'') > (D.gastos[k].alterado||D.gastos[k].criado||'')) { D.gastos[k] = d; mudou++; }
     } else if (it.tipo === 'deposito') {
       const k = D.depositos.findIndex(x => x.id === it.id);
       if (k < 0) { D.depositos.push(d); mudou++; }
@@ -1111,7 +1132,7 @@ async function sincNuvem(manual){
     const exclNovos = [...(D.excluidos||[]), ...(D.gastosExcluidos||[])].filter(id => !enviados.has(id));
     const itens = [
       ...D.pedidos.filter(p => !p.teste && (p.alterado||'') > u).map(p => ({tipo:'pedido', id:p.id, alterado:p.alterado, dados:p})),
-      ...D.gastos.filter(g => !g.teste && (g.criado||'') > u).map(g => ({tipo:'gasto', id:g.id, alterado:g.criado, dados:g})),
+      ...D.gastos.filter(g => !g.teste && (g.alterado||g.criado||'') > u).map(g => ({tipo:'gasto', id:g.id, alterado:g.alterado||g.criado, dados:g})),
       ...D.semanas.filter(s => (s.alterado||'') > u).map(s => ({tipo:'semana', id:s.id, alterado:s.alterado, dados:s})),
       ...D.depositos.filter(d => (d.alterado||'') > u).map(d => ({tipo:'deposito', id:d.id, alterado:d.alterado, dados:d})),
       ...exclNovos.map(id => ({tipo:'excluido', id, alterado:marco}))
