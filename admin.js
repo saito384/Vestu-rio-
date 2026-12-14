@@ -121,7 +121,7 @@ function resumoMes(m){
   const saidas = r2(lancPagos.filter(l => l.natureza !== 'entrada').reduce((s,l)=>s+l.valor,0));
   const entradas = r2(lancPagos.filter(l => l.natureza === 'entrada').reduce((s,l)=>s+l.valor,0));
   const aPagar = DB.lancamentos.filter(l => !l.pagoEm && l.natureza !== 'entrada' && String(l.vencimento||'').slice(0,7) <= m);
-  return {ped, vendBruto, vendLiq, desc: r2(vendBruto - vendLiq), pecas, custo, porForma, recebido, porCat, totGastos, lancPagos, saidas, entradas,
+  return {ped, vendBruto, vendLiq, desc: r2(vendBruto - vendLiq), pecas, custo, porForma, recebido, porCat, totGastos, gastos, lancPagos, saidas, entradas,
     caixa: r2(recebido + entradas - totGastos - saidas), lucro: r2(vendLiq - custo - totGastos - saidas), aPagar};
 }
 
@@ -170,6 +170,8 @@ function blocoResumo(m){
       ${formas.length ? tabela(['Forma','$Valor'], formas.map(([f,v])=>`<tr><td>${esc(f)}</td><td class="n">${brl(v)}</td></tr>`), `<tr class="tot"><td>Total</td><td class="n">${brl(R.recebido)}</td></tr>`) : '<p class="mut">Nenhum recebimento no mês.</p>'}</div>
     <div class="card"><h3 style="margin-top:0">Gastos de rota por categoria</h3>
       ${cats.length ? tabela(['Categoria','','$Valor'], cats.map(([c,v])=>`<tr><td>${esc(c)}</td><td style="width:40%"><div class="bar"><i style="width:${v/maxCat*100}%"></i></div></td><td class="n">${brl(v)}</td></tr>`), `<tr class="tot"><td>Total</td><td></td><td class="n">${brl(R.totGastos)}</td></tr>`) : '<p class="mut">Nenhum gasto no mês.</p>'}</div>
+    <div class="card"><h3 style="margin-top:0">Gastos de rota no mês</h3>
+      ${R.gastos.length ? tabela(['Data','Vendedor','Categoria','Descrição','Comprovante','$Valor'], R.gastos.slice().sort((x,y)=>(y.data||'').localeCompare(x.data||'')).map(g=>`<tr><td>${fmtData(g.data)}</td><td>${esc(g.pagoPor||g.vendedor||'')}</td><td>${esc(g.categoria||'')}</td><td>${esc(g.descricao||'')}</td><td>${g.comprovante?.url?`<a target="_blank" rel="noopener" href="${esc(g.comprovante.url)}">📎 ver</a>`:g.comprovante?'<span class="mut">enviando…</span>':'<span class="mut" style="color:#c0392b">sem</span>'}</td><td class="n">${brl(g.valor)}</td></tr>`)) : '<p class="mut">Nenhum gasto no mês.</p>'}</div>
     <div class="card"><h3 style="margin-top:0">Contas e lançamentos pagos no mês</h3>
       ${R.lancPagos.length ? tabela(['Data','Descrição','Categoria','$Valor'], R.lancPagos.map(l=>`<tr><td>${fmtData(l.pagoEm)}</td><td>${esc(l.descricao)}</td><td>${esc(l.categoria||'')}</td><td class="n">${l.natureza==='entrada'?'+':'−'}${brl(l.valor)}</td></tr>`)) : '<p class="mut">Nada lançado.</p>'}</div>
     <p class="mut">* Lucro estimado = vendido líquido − custo das peças (preço ÷ 5 na roupa, ÷ 4 no enxoval, a regra da tabela) − gastos − contas pagas. Venda no crediário: o lucro só vira dinheiro quando a cobrança é recebida.</p>`;
