@@ -57,8 +57,11 @@ class Esc {
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0,0,w,h); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, w0, h);
     const px = g.getImageData(0,0,w,h).data, bw = w/8;
-    this.alinha(1).raw(0x1D,0x76,0x30,0, bw & 255, bw >> 8, h & 255, h >> 8);
-    for (let y=0; y<h; y++) for (let xb=0; xb<bw; xb++) { let v = 0; for (let bit=0; bit<8; bit++) { const i = (y*w + xb*8 + bit)*4; if ((px[i]+px[i+1]+px[i+2])/3 < 128 && px[i+3] > 0) v |= 0x80 >> bit; } this.b.push(v); }
+    // manda em faixas de 24 linhas: impressora com pouca memória não trava no meio do QR
+    this.alinha(1);
+    for (let y0=0; y0<h; y0 += 24) { const hh = Math.min(24, h - y0);
+      this.raw(0x1D,0x76,0x30,0, bw & 255, bw >> 8, hh & 255, hh >> 8);
+      for (let y=y0; y<y0+hh; y++) for (let xb=0; xb<bw; xb++) { let v = 0; for (let bit=0; bit<8; bit++) { const i = (y*w + xb*8 + bit)*4; if ((px[i]+px[i+1]+px[i+2])/3 < 128 && px[i+3] > 0) v |= 0x80 >> bit; } this.b.push(v); } }
     return this.raw(0x0A).alinha(0);
   }
   fim(){ this.avanca(4); if (C.corte) this.raw(0x1D,0x56,0x42,0x00); return Uint8Array.from(this.b); }
@@ -73,7 +76,7 @@ async function viaParaEsc(via, e){
     const cl = el.classList, tag = el.tagName;
     if (tag === 'H1') { e.alinha(1).negrito(true).tamanho(2,2).par(texto(el), Math.floor(W/2)).tamanho(1,1).negrito(false).alinha(0); }
     else if (tag === 'HR') e.traco();
-    else if (tag === 'IMG' && cl.contains('qr')) { const im = await carregaImg(el.src); if (im) e.imagem(im, Math.round(dots()*0.6)); }
+    else if (tag === 'IMG' && cl.contains('qr')) { if (C.qr !== 'nao') { const im = await carregaImg(el.src); if (im) e.imagem(im, Math.round(dots()*0.45)); } }
     else if (cl.contains('t')) e.alinha(1).negrito(true).par(texto(el)).negrito(false).alinha(0);
     else if (cl.contains('c')) e.alinha(1).par(texto(el)).alinha(0);
     else if (cl.contains('l')) { const [a,b] = el.children; const big = cl.contains('big'), bold = big || cl.contains('b');
@@ -137,7 +140,7 @@ async function enviarBle(bytes){
   const pedaco = 180;
   for (let i=0; i<bytes.length; i += pedaco) {
     const parte = bytes.slice(i, i+pedaco);
-    if (comResp) await c.writeValue(parte); else { await c.writeValueWithoutResponse(parte); await new Promise(r => setTimeout(r, 25)); }
+    if (comResp) await c.writeValue(parte); else { await c.writeValueWithoutResponse(parte); await new Promise(r => setTimeout(r, 40)); }
   }
 }
 /* ---------- envio: app RawBT ---------- */
@@ -176,12 +179,13 @@ function htmlCfg(){
       <div><label>Vias</label><select id="impVias"><option value="2" ${C.vias===2?'selected':''}>2 (loja + cliente)</option><option value="1" ${C.vias===1?'selected':''}>1 (só cliente)</option></select></div></div>
     <div class="row"><div><label>Acentos</label><select id="impAc"><option value="sem" ${C.acento==='sem'?'selected':''}>Sem acento (funciona sempre)</option><option value="cp850" ${C.acento==='cp850'?'selected':''}>Com acento – PC850</option><option value="cp860" ${C.acento==='cp860'?'selected':''}>Com acento – PC860</option></select></div>
       <div><label>Cortar papel</label><select id="impCorte"><option value="1" ${C.corte?'selected':''}>Sim (guilhotina)</option><option value="0" ${!C.corte?'selected':''}>Não</option></select></div></div>
+    <label>QR Code do Pix na nota</label><select id="impQr"><option value="sim" ${C.qr!=='nao'?'selected':''}>Imprimir</option><option value="nao" ${C.qr==='nao'?'selected':''}>Não imprimir (só chave Pix escrita)</option></select>
     <p class="mut" id="impSt">${C.modo==='bluetooth' ? (C.btNome ? 'Impressora: <b>'+C.btNome.replace(/[<>&]/g,'')+'</b>' : 'Nenhuma impressora pareada ainda.') : C.modo==='rawbt' ? 'Instale o app <b>RawBT</b> na Play Store e escolha a impressora nele.' : 'Usa a tela de impressão do Android.'}</p>
     <div class="btns">${C.modo==='bluetooth'?'<button class="btn sec" id="impCon">🔗 Conectar impressora</button>':''}${C.modo!=='sistema'?'<button class="btn sec" id="impTeste">🖨 Imprimir teste</button>':''}</div></div>`;
 }
 function ligarCfg(){
   const box = $('#impCfg'); if (!box) return;
-  const muda = () => { C.modo = $('#impModo').value; C.largura = +$('#impLarg').value; C.vias = +$('#impVias').value; C.acento = $('#impAc').value; C.corte = $('#impCorte').value === '1'; salvar(); cssPapel(); };
+  const muda = () => { C.modo = $('#impModo').value; C.largura = +$('#impLarg').value; C.vias = +$('#impVias').value; C.acento = $('#impAc').value; C.corte = $('#impCorte').value === '1'; C.qr = $('#impQr').value; salvar(); cssPapel(); };
   box.querySelectorAll('select').forEach(s => s.onchange = () => { const m = C.modo; muda(); if (m !== C.modo) { box.outerHTML = htmlCfg(); ligarCfg(); } });
   if ($('#impCon')) $('#impCon').onclick = async () => { try { await conectar(true); toast('Conectado: ' + C.btNome); $('#impSt').innerHTML = 'Impressora: <b>' + C.btNome.replace(/[<>&]/g,'') + '</b>'; } catch(e){ toast(e.name === 'NotFoundError' ? 'Nenhuma escolhida.' : 'Não conectou: ' + e.message); } };
   if ($('#impTeste')) $('#impTeste').onclick = async () => { try { toast('Imprimindo teste…'); await enviar(bytesTeste()); } catch(e){ toast(e.name === 'NotFoundError' ? 'Nenhuma impressora escolhida.' : 'Falhou: ' + e.message); car = null; } };
