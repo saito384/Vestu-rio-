@@ -397,12 +397,7 @@ $('#bSalvar').addEventListener('click', () => {
     if (p.audio) { const nm = `Pedido_${p.numero.replace(/\W/g,'')}_${cli.replace(/[^\wÀ-ú ]/g,'').trim().replace(/\s+/g,'_')}_${p.audio.id}.${p.audio.ext}`; p.audio.nome = nm; idb.get(p.audio.id).then(r => { if (r) { r.nome = nm; r.rascunho = false; return idb.put(r); } }).then(() => agendarNuvem(3000)).catch(()=>{}); }
     D.pedidos.push(p); save();
     const cid = $('#fCid').value; limparPedido(); $('#fCid').value = cid;  // mantém a cidade
-    abrirModal(`<h3>Pedido ${esc(p.numero)} salvo!</h3><p class="mut">${esc(p.cliente)} · a receber ${brl(p.aReceber)} em ${fmtData(p.vencimento)}</p>
-      <div class="btns"><button class="btn acc full" id="mPr">Imprimir pedido para assinar</button><button class="btn full" style="background:#25d366" id="mWa">Enviar PDF pelo WhatsApp</button><button class="btn full" id="mCt">✍ Enviar contrato para assinar</button><button class="btn sec full" id="mX">Fechar</button></div>`);
-    $('#mPr').onclick = () => imprimir(p);
-    $('#mWa').onclick = () => enviarWhats(p);
-    $('#mCt').onclick = () => enviarContrato(p);
-    $('#mX').onclick = fecharModal;
+    modalFechamento(p);
   };
   if (!pos && posCli) { salvar(posCli); return; }
   if (!pos) {
@@ -411,6 +406,36 @@ $('#bSalvar').addEventListener('click', () => {
     $('#mS').onclick = () => { fecharModal(); salvar(null); };
   } else salvar(pos);
 });
+
+/* ---------- fechamento do pedido: nota impressa + PDF e contrato no WhatsApp ---------- */
+function modalFechamento(p, feito = {}){
+  const ok = k => feito[k] ? ' ✓' : '';
+  abrirModal(`<div class="mH">✅ Pedido ${esc(p.numero||'')} salvo<button id="fcX">×</button></div>
+    <b>${esc(p.cliente)}</b><div class="mut">A receber ${brl(p.aReceber)} no acerto de ${fmtData(p.vencimento)}</div>
+    <div class="btns" style="flex-direction:column">
+      <button class="btn acc full" id="fcPr" style="min-height:56px">🖨 Imprimir nota (2 vias)${ok('pr')}</button>
+      <button class="btn full" id="fcTudo" style="min-height:56px;background:#25d366">📲 Enviar nota em PDF + contrato no WhatsApp${ok('tudo')}</button>
+      <div class="row"><button class="btn sec" id="fcPdf">Só o PDF${ok('pdf')}</button><button class="btn sec" id="fcCt">Só o contrato${ok('ct')}</button></div>
+      <button class="btn sec full" id="fcFim">Concluir</button></div>`);
+  const volta = k => () => modalFechamento(p, {...feito, [k]: 1});
+  $('#fcX').onclick = $('#fcFim').onclick = fecharModal;
+  $('#fcPr').onclick = () => imprimir(p, 'pedido', volta('pr'));
+  $('#fcPdf').onclick = () => enviarWhats(p).then(volta('pdf'));
+  $('#fcCt').onclick = () => enviarContrato(p);
+  $('#fcTudo').onclick = () => enviarTudo(p, volta('tudo'));
+}
+function enviarTudo(p, fim){
+  if (!nuvemOk() || !navigator.onLine) { toast('Sem nuvem/internet: vou mandar só o PDF.'); enviarWhats(p).then(fim); return; }
+  enviarContrato(p, async link => {
+    abrirModal('<h3>Preparando…</h3><p class="mut">Gerando a nota em PDF.</p>');
+    let blob; try { blob = await gerarPdf(p, 'pedido'); } catch(e){ toast('Não consegui gerar o PDF (precisa de internet).'); fecharModal(); return; }
+    const extra = link ? `\n\nPara assinar o termo do pedido, toque no link e assine com o dedo:\n${link}` : '';
+    abrirModal(`<h3>Tudo pronto</h3><p class="mut">Nota em PDF${link ? ' e link do contrato' : ''} para ${esc(p.cliente)}${p.telefone ? ' (' + esc(p.telefone) + ')' : ''}. No WhatsApp, escolha a conversa dela.</p>
+      <div class="btns"><button class="btn full" style="background:#25d366;min-height:56px" id="tdOk">📲 Abrir WhatsApp</button><button class="btn sec full" id="tdX">Cancelar</button></div>`);
+    $('#tdX').onclick = fecharModal;
+    $('#tdOk').onclick = async () => { fecharModal(); await compartilharPdf(p, 'pedido', blob, extra); if (fim) fim(); };
+  });
+}
 
 /* ---------- cobrança ---------- */
 const falta = p => r2(Math.max(0, p.aReceber - (p.recebido||0) - (p.recebido2||0)));
@@ -767,8 +792,8 @@ function padAssinatura(cv){
   cv.onpointerup = cv.onpointercancel = () => { ult = null; };
   return { limpar: ajusta, vazio: () => !desenhou, png: () => { const o = document.createElement('canvas'); o.width = 500; o.height = Math.round(500*cv.height/cv.width); const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0,0,o.width,o.height); og.drawImage(cv, 0, 0, o.width, o.height); return o.toDataURL('image/png'); } };
 }
-function enviarContrato(p){
-  if (p.contrato && D.assin[p.contrato.token]) { toast('Esse contrato já foi assinado.'); return; }
+function enviarContrato(p, depois){
+  if (p.contrato && D.assin[p.contrato.token]) { if (depois) return depois(''); toast('Esse contrato já foi assinado.'); return; }
   const v = D.cfg.vendedor || p.vendedor || '';
   D.cfg.assVend ||= {};
   const salva = D.cfg.assVend[v];
@@ -782,12 +807,12 @@ function enviarContrato(p){
   let pad = null; const abrirPad = () => { $('#avD').style.display = ''; if ($('#avS')) $('#avS').style.display = 'none'; pad = padAssinatura($('#avC')); };
   if (!salva) abrirPad();
   $('#avX').onclick = fecharModal;
-  if ($('#avUsar')) $('#avUsar').onclick = () => gerarContrato(p, salva);
+  if ($('#avUsar')) $('#avUsar').onclick = () => gerarContrato(p, salva, depois);
   if ($('#avNova')) $('#avNova').onclick = abrirPad;
   $('#avLimpa').onclick = () => pad && pad.limpar();
-  $('#avOk').onclick = () => { if (!pad || pad.vazio()) { toast('Faça a assinatura no quadro.'); return; } const img = pad.png(); if ($('#avLem').checked) { D.cfg.assVend[v] = img; gravarLocal(); } gerarContrato(p, img); };
+  $('#avOk').onclick = () => { if (!pad || pad.vazio()) { toast('Faça a assinatura no quadro.'); return; } const img = pad.png(); if ($('#avLem').checked) { D.cfg.assVend[v] = img; gravarLocal(); } gerarContrato(p, img, depois); };
 }
-async function gerarContrato(p, assVend){
+async function gerarContrato(p, assVend, depois){
   if (!nuvemOk()) { toast('Ligue a sincronização da nuvem (⚙) para mandar contrato.'); return; }
   if (!navigator.onLine) { toast('Precisa de internet para gerar o link do contrato.'); return; }
   if (p.contrato && D.assin[p.contrato.token]) { toast('Esse contrato já foi assinado.'); return; }
@@ -798,6 +823,7 @@ async function gerarContrato(p, assVend){
   catch(e){ toast(String(e.message) === 'senha' ? 'Senha da nuvem errada.' : 'Não consegui gerar o contrato. Tente de novo.'); return; }
   p.contrato = {token, enviadoEm: agora, texto: dados.texto, vendedor: dados.vendedor, assVendedor: assVend || ''}; p.alterado = agora; save();
   const link = linkContrato(token), n = waNum(p.telefone);
+  if (depois) return depois(link);
   const msg = `Olá, ${p.cliente.split(' ')[0]}! Aqui é ${D.cfg.vendedor || p.vendedor || ''}, da ${D.cfg.loja || 'Rota Vestuário'}. Segue o termo do seu pedido${p.numero ? ' ' + p.numero : ''} para assinar. Toque no link, leia e assine com o dedo:\n${link}`;
   abrirModal(`<h3>Contrato pronto</h3><p class="mut">Mande para ${esc(p.cliente)}. Quando ela assinar, o contrato aparece assinado no pedido.</p>
     <div class="btns">${n ? `<a class="btn full" style="background:#25d366" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}" id="ctWa">Mandar no WhatsApp da cliente</a>` : ''}<button class="btn sec full" id="ctCp">Copiar link</button><button class="btn sec full" id="ctX">Fechar</button></div>`);
@@ -1371,12 +1397,15 @@ async function enviarWhats(p, modo='pedido'){
   fecharModal(); toast('Gerando o PDF…');
   let blob;
   try { blob = await gerarPdf(p, modo); } catch(e){ toast('Não consegui gerar o PDF (precisa de internet na primeira vez).'); return; }
+  return compartilharPdf(p, modo, blob);
+}
+async function compartilharPdf(p, modo, blob, extra = ''){
   const nPed = p.numero || p.id.slice(-6).toUpperCase();
   const nome = `${modo==='acerto'?'Acerto':'Pedido'}_${nPed.replace(/\W/g,'')}_${p.cliente.split(' ')[0]}.pdf`;
   const file = new File([blob], nome, {type:'application/pdf'});
   const texto = modo==='acerto'
     ? `Olá, ${p.cliente.split(' ')[0]}! Segue o comprovante do seu acerto (pedido ${nPed}). Obrigado!`
-    : `Olá, ${p.cliente.split(' ')[0]}! Segue o seu pedido ${nPed}. Retorno para o acerto em ${fmtData(vencAtual(p))}. Obrigado pela compra!`;
+    : `Olá, ${p.cliente.split(' ')[0]}! Segue o seu pedido ${nPed}. Retorno para o acerto em ${fmtData(vencAtual(p))}. Obrigado pela compra!` + extra;
   try {
     if (navigator.canShare && navigator.canShare({files:[file]})) {
       if (p.telefone) toast('No WhatsApp, escolha a conversa de ' + p.cliente.split(' ')[0] + (p.telefone?' ('+p.telefone+')':''));
@@ -1390,10 +1419,10 @@ async function enviarWhats(p, modo='pedido'){
   if (n) window.open(`https://wa.me/${n.startsWith('55')&&n.length>=12?n:'55'+n}?text=${encodeURIComponent(texto+' (PDF em anexo)')}`, '_blank');
   toast('PDF salvo em Downloads: anexe na conversa.');
 }
-async function imprimir(p, modo='pedido'){
+async function imprimir(p, modo='pedido', voltar){
   if (temPix()) { try { await carregarJs(QRLIB); } catch(e){} }
   $('#cupom').innerHTML = viaHTML(p,'empresa',modo) + viaHTML(p,'cliente',modo);
-  fecharModal();
+  fecharModal(); if (voltar) setTimeout(voltar, 1500);
   setTimeout(() => window.print(), 150);
 }
 
@@ -1497,5 +1526,10 @@ window.addEventListener('online', () => { marcarPendentes(); sincNuvem(); });
 window.addEventListener('offline', () => marcarPendentes());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincNuvem(); });
 if (!D.cfg.vendedor) setTimeout(() => toast('Escolha o vendedor e a semana lá em cima.'), 600);
+// a barra "Salvar pedido" fica sempre acima do menu de baixo, em qualquer celular ou tamanho de letra
+(() => { const nav = $('#nav'); if (!nav) return; const med = () => document.documentElement.style.setProperty('--navH', nav.getBoundingClientRect().height + 'px');
+  med(); if (window.ResizeObserver) new ResizeObserver(med).observe(nav); addEventListener('resize', med); setTimeout(med, 800); })();
+$('#fObs').closest('.card').insertAdjacentHTML('afterend', '<div class="btns" style="margin:4px 0 16px"><button class="btn acc full" id="bSalvar2" style="min-height:56px;font-size:18px">✅ Salvar pedido</button></div>');
+$('#bSalvar2').onclick = () => $('#bSalvar').click();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
