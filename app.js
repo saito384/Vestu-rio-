@@ -397,7 +397,7 @@ $('#bSalvar').addEventListener('click', () => {
     if (p.audio) { const nm = `Pedido_${p.numero.replace(/\W/g,'')}_${cli.replace(/[^\wÀ-ú ]/g,'').trim().replace(/\s+/g,'_')}_${p.audio.id}.${p.audio.ext}`; p.audio.nome = nm; idb.get(p.audio.id).then(r => { if (r) { r.nome = nm; r.rascunho = false; return idb.put(r); } }).then(() => agendarNuvem(3000)).catch(()=>{}); }
     D.pedidos.push(p); save();
     const cid = $('#fCid').value; limparPedido(); $('#fCid').value = cid;  // mantém a cidade
-    modalFechamento(p);
+    verNota(p, 'pedido', true);
   };
   if (!pos && posCli) { salvar(posCli); return; }
   if (!pos) {
@@ -413,12 +413,14 @@ function modalFechamento(p, feito = {}){
   abrirModal(`<div class="mH">✅ Pedido ${esc(p.numero||'')} salvo<button id="fcX">×</button></div>
     <b>${esc(p.cliente)}</b><div class="mut">A receber ${brl(p.aReceber)} no acerto de ${fmtData(p.vencimento)}</div>
     <div class="btns" style="flex-direction:column">
+      <button class="btn sec full" id="fcVer">👁 Ver pedido</button>
       <button class="btn acc full" id="fcPr" style="min-height:56px">🖨 Imprimir nota (2 vias)${ok('pr')}</button>
       <button class="btn full" id="fcTudo" style="min-height:56px;background:#25d366">📲 Enviar nota em PDF + contrato no WhatsApp${ok('tudo')}</button>
       <div class="row"><button class="btn sec" id="fcPdf">Só o PDF${ok('pdf')}</button><button class="btn sec" id="fcCt">Só o contrato${ok('ct')}</button></div>
       <button class="btn sec full" id="fcFim">Concluir</button></div>`);
   const volta = k => () => modalFechamento(p, {...feito, [k]: 1});
   $('#fcX').onclick = $('#fcFim').onclick = fecharModal;
+  $('#fcVer').onclick = () => { verNota(p); $('#nvX').onclick = () => { $('#notaV').classList.remove('on'); modalFechamento(p, feito); }; };
   $('#fcPr').onclick = () => imprimir(p, 'pedido', volta('pr'));
   $('#fcPdf').onclick = () => enviarWhats(p).then(volta('pdf'));
   $('#fcCt').onclick = () => enviarContrato(p);
@@ -444,6 +446,7 @@ const emAberto = p => ['Pendente','Pagou parcial','Não pagou'].includes(p.statu
 let filtroCob = 'abertos';
 const FILTROS = [['abertos','Em aberto'],['atrasados','Atrasados'],['hoje','Hoje'],['segunda','2ª cobrança'],['pagos','Pagos'],['perdas','Perdas'],['todos','Todos']];
 $('#cFil').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filtroCob = b.dataset.f; renderCobranca(); });
+$('#cBusca').placeholder = 'Buscar: nº do pedido, nome, CPF ou telefone';
 $('#cBusca').addEventListener('input', () => renderCobranca());
 let fVend = '', fSem = '';
 function filtrosTopo(id){
@@ -476,13 +479,15 @@ function renderCobranca(){
     <div><b>${abertos.filter(p=>vencAtual(p)<h).length}</b><span>atrasados</span></div>
     <div><b>${brl(B.filter(p=>['Não pagou','Perda'].includes(p.status)).reduce((a,p)=>a+falta(p),0))}</b><span>em perda / 2ª cobrança</span></div>`;
   let l = B.slice();
-  if (filtroCob==='abertos') l = l.filter(emAberto);
+  if (q) {} // buscando: procura em todos os pedidos, pagos ou não
+  else if (filtroCob==='abertos') l = l.filter(emAberto);
   if (filtroCob==='atrasados') l = l.filter(p => emAberto(p) && vencAtual(p) < h);
   if (filtroCob==='hoje') l = l.filter(p => emAberto(p) && vencAtual(p) === h);
   if (filtroCob==='segunda') l = l.filter(p => p.status === 'Não pagou');
   if (filtroCob==='pagos') l = l.filter(p => ['Pago','Pago na 2ª cobrança'].includes(p.status));
   if (filtroCob==='perdas') l = l.filter(p => p.status === 'Perda');
-  if (q) { const qd = soDig(q); l = l.filter(p => [p.cliente,p.cidade,p.bairro,p.endereco,p.numero].join(' ').toLowerCase().includes(q) || (qd.length > 3 && (soDig(p.cpf)+' '+soDig(p.telefone)).includes(qd))); }
+  if (q) { const qd = soDig(q), sa = x => String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(), qs = sa(q);
+    l = l.filter(p => sa([p.cliente,p.cidade,p.bairro,p.endereco,p.numero].join(' ')).includes(qs) || (qd && soDig(p.numero) && +soDig(p.numero) === +qd) || (qd.length > 3 && (soDig(p.cpf)+' '+soDig(p.telefone)).includes(qd))); }
   l.sort((a,b) => vencAtual(a).localeCompare(vencAtual(b)) || (a.cidade||'').localeCompare(b.cidade||'') || (a.bairro||'').localeCompare(b.bairro||''));
   $('#cLista').innerHTML = l.length ? l.map(p => {
     const v = vencAtual(p), cls = emAberto(p) ? (v < h ? 'late' : v === h ? 'today' : '') : '';
@@ -506,15 +511,17 @@ function menuAcerto(p){
   abrirModal(`<h3>${esc(p.cliente)}</h3><div class="btns" style="flex-direction:column">
     <button class="btn full" data-m="abrir">Abrir acerto</button>
     ${emAberto(p)?'<button class="btn ok full" data-m="pagar">Lançar pagamento</button><button class="btn bad full" data-m="nao">Não pagou / remarcar</button>':''}
+    <button class="btn sec full" data-m="ver">👁 Ver pedido</button>
     <button class="btn sec full" data-m="ped">Imprimir pedido (abertura)</button>
     <button class="btn sec full" data-m="ac">Imprimir acerto</button>
+    <button class="btn full" style="background:#25d366" data-m="wap">📲 Reenviar pedido em PDF</button>
     ${n?`<a class="btn full" style="background:#25d366" target="_blank" rel="noopener" href="${esc(waLink(p))}">WhatsApp</a>`:''}
     ${p.lat!=null?`<a class="btn sec full" target="_blank" rel="noopener" href="${mapsLink(p)}">Abrir no Google Maps</a><a class="btn sec full" target="_blank" rel="noopener" href="${wazeLink(p)}">Abrir no Waze</a>`:''}
     <button class="btn sec full" data-m="det">Status / excluir pedido</button>
     <button class="btn sec full" data-m="x">Cancelar</button></div>`);
   $('#mbox').onclick = e => { const m = e.target.dataset.m; if (!m) return; $('#mbox').onclick = null;
     if (m==='abrir') { fecharModal(); telaAcerto(p); } if (m==='pagar') { fecharModal(); telaAcerto(p); modalPagamento(p); }
-    if (m==='nao') modalNaoPagou(p); if (m==='ped') imprimir(p); if (m==='ac') imprimir(p,'acerto'); if (m==='det') modalDetalhe(p); if (m==='x') fecharModal(); };
+    if (m==='nao') modalNaoPagou(p); if (m==='ped') imprimir(p); if (m==='ac') imprimir(p,'acerto'); if (m==='wap') enviarWhats(p,'pedido'); if (m==='ver') verNota(p); if (m==='det') modalDetalhe(p); if (m==='x') fecharModal(); };
 }
 function waNum(t){ let n = soDig(t); if (!n) return ''; if (!(n.startsWith('55') && n.length >= 12)) n = '55' + n; return n; }
 function modalNaoPagou(p){
@@ -551,7 +558,7 @@ function fecharPagina(deHistorico){
   if (!deHistorico && history.state && history.state.pg) history.back();
   if (telaAtual === 'mapa') renderMapa(); else if (telaAtual === 'inicio') renderInicio(); else renderCobranca();
 }
-window.addEventListener('popstate', () => { if ($('#modal').classList.contains('on')) { fecharModal(); if (pgAtual) history.pushState({pg:1}, ''); return; } if (pgAtual) fecharPagina(true); });
+window.addEventListener('popstate', () => { if ($('#notaV') && $('#notaV').classList.contains('on')) { $('#notaV').classList.remove('on'); if (pgAtual) history.pushState({pg:1}, ''); return; } if ($('#modal').classList.contains('on')) { fecharModal(); if (pgAtual) history.pushState({pg:1}, ''); return; } if (pgAtual) fecharPagina(true); });
 function redesenhar(p){ if (pgAtual === p) telaAcerto(p); else if (telaAtual === 'mapa') renderMapa(); else renderCobranca(); }
 function recalcStatus(p){
   const pago = (p.recebido||0) + (p.recebido2||0);
@@ -604,7 +611,7 @@ function telaAcerto(p){
     <div class="card"><div class="secT">📝 Observação</div><textarea id="pgObs" placeholder="Anotação sobre este pedido…">${esc(p.obs||'')}</textarea></div>
     <div class="btns">
       <button class="btn acc" id="pgPrA">Imprimir acerto</button><button class="btn" style="background:#25d366" id="pgWaA">PDF do acerto no WhatsApp</button>
-      <button class="btn sec" id="pgPr">Imprimir pedido</button>
+      <button class="btn sec" id="pgVer">👁 Ver pedido</button><button class="btn sec" id="pgPr">Imprimir pedido</button><button class="btn" style="background:#25d366" id="pgWaP">📲 Reenviar pedido em PDF</button>
       ${emAberto(p)?'<button class="btn bad" id="pgNao">Não pagou / remarcar</button>':''}
       <button class="btn sec" id="pgMais">Status / excluir</button>
     </div>
@@ -619,7 +626,7 @@ function telaAcerto(p){
   document.querySelectorAll('#page [data-vc]').forEach(el => el.onclick = ev => { ev.preventDefault(); verComprovante(p.historico[+el.dataset.vc].comprovante, fecharModal); });
   document.querySelectorAll('#page [data-ac]').forEach(el => el.onclick = async ev => { ev.preventDefault(); const r = await escolherComprovante(p); if (r) { p.historico[+el.dataset.ac].comprovante = r; p.alterado = new Date().toISOString(); save(); telaAcerto(p); } });
   $('#pgObs').onchange = e => { p.obs = e.target.value.trim(); p.alterado = new Date().toISOString(); save(); };
-  $('#pgPrA').onclick = () => imprimir(p, 'acerto'); $('#pgWaA').onclick = () => enviarWhats(p, 'acerto'); $('#pgPr').onclick = () => imprimir(p);
+  $('#pgPrA').onclick = () => imprimir(p, 'acerto'); $('#pgWaA').onclick = () => enviarWhats(p, 'acerto'); $('#pgPr').onclick = () => imprimir(p); $('#pgVer').onclick = () => verNota(p); $('#pgWaP').onclick = () => enviarWhats(p, 'pedido');
   if ($('#pgNao')) $('#pgNao').onclick = () => modalNaoPagou(p);
   $('#pgMais').onclick = () => modalDetalhe(p);
   if (p.audio) playerAudio(p.audio, '#aAud');
@@ -1288,11 +1295,88 @@ async function sincNuvem(manual){
   history.replaceState(null, '', location.pathname);
 })();
 
+/* ---------- nota no estilo cupom (tela "Ver pedido" e PDF) ---------- */
+(() => { const st = document.createElement('style'); st.textContent = `
+.nota *{color:#111;background:none}.nota{width:100%;max-width:440px;margin:0 auto;color:#111;background:#fdf9d9;font:13px/1.4 "Courier New",Courier,monospace;padding:10px 10px 24px}
+.nota .n-tt{text-align:center;margin:2px 0 4px}.nota .n-c{text-align:center}.nota .n-r{text-align:right}
+.nota hr{border:0;border-top:1px solid #555;margin:4px 0}.nota .n-dot{border-top:1px dashed #999;margin:3px 0}
+.nota .n-g2{display:grid;grid-template-columns:auto 1fr;gap:0 10px}.nota .n-g3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:0 8px}
+.nota .n-k{font-weight:400}.nota .n-sec{text-align:center;margin:6px 0 2px}
+.nota table{width:100%;border-collapse:collapse}.nota td,.nota th{padding:3px 2px;vertical-align:top;font-weight:400;text-align:left}
+.nota th{border-bottom:1px solid #555}.nota tr+tr td{border-top:1px dashed #999}.nota td.n-n,.nota th.n-n{text-align:right;white-space:nowrap}
+.nota .n-tot{display:grid;grid-template-columns:1fr auto auto;gap:0 8px}.nota .n-big{font-weight:700;font-size:15px}
+.nota .n-av{white-space:pre-wrap;text-align:center;margin-top:6px}.nota .n-qr{display:block;width:160px;height:160px;margin:6px auto}
+.nota .n-ass{margin:34px 20px 0;border-top:1px solid #111;text-align:center;padding-top:2px}
+#notaV{position:fixed;inset:0;z-index:950;background:#fdf9d9;display:none;flex-direction:column}#notaV.on{display:flex}
+#notaV .nH{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid #e8e1b8}
+#notaV .nH button{background:none;border:0;font-size:26px;width:44px;height:44px;color:#222}#notaV .nH .sp{flex:1}
+#notaV .nB{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}#notaV .nT{font:700 17px system-ui,sans-serif;color:#1c7c3c}
+#notaV .nF{display:grid;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #e8e1b8}#notaV .nF button{min-height:54px;font-size:17px}`; document.head.appendChild(st);
+  document.body.insertAdjacentHTML('beforeend', '<div id="notaV"><div class="nH"><button id="nvX" aria-label="Fechar">✕</button><span class="sp nT" id="nvT"></span></div><div class="nB" id="nvB"></div><div class="nF"><button class="btn acc" id="nvPr">🖨 Imprimir nota</button><button class="btn" style="background:#25d366" id="nvSh">📲 Enviar nota no WhatsApp</button><button class="btn" id="nvCt">✍ Enviar contrato no WhatsApp</button></div></div>'); })();
+function semAnoTxt(p){
+  const m = String(p.numero||'').match(/^\d+-(\d{2})-(\d{2})$/);
+  if (m) return `${+m[2]} / ${m[1]}`;
+  const s = D.semanas.find(x => x.id === p.semana);
+  return `${esc((s && s.nome) || p.semanaNome || '')}${s && s.cobrar ? ' / ' + s.cobrar.slice(2,4) : ''}`;
+}
+function notaHTML(p, modo = 'pedido'){
+  const acerto = modo === 'acerto', rev = p.tipo === 'revenda';
+  const tab = (tit, lst, q) => lst.length ? `<div class="n-sec">*** ${tit} ***</div><table><tr><th>Produto</th><th class="n-n">Valor</th><th class="n-n">Qtd</th><th class="n-n">Total</th></tr>${lst.map(i => `<tr><td>${esc(i.nome)}</td><td class="n-n">${brl(i.preco)}</td><td class="n-n">${q(i)}</td><td class="n-n">${brl(q(i)*i.preco)}</td></tr>`).join('')}</table><hr>` : '';
+  const nP = f => p.itens.reduce((s,i)=>s+f(i),0), fica = i => i.qtd - (i.dev||0);
+  const bruto = r2(p.itens.reduce((s,i)=>s+fica(i)*i.preco,0)), pagos = p.historico.filter(h=>h.valor>0), saldo = falta(p);
+  const T = (a, b, c, cls='') => `<div class="n-tot ${cls ? 'n-'+cls : ''}"><span>${a}</span><span>${b}</span><span class="n-r">${c}</span></div>`;
+  return `<div class="nota">
+    <div class="n-tt">${esc(D.cfg.loja||'Rota Vestuário')}<br>${acerto ? 'Acerto' : 'Pedido'}</div><hr>
+    <div class="n-g2"><span>Pedido</span><b class="n-r">${esc(p.numero || p.id.slice(-6).toUpperCase())}</b></div>
+    <div class="n-g3" style="margin-top:4px"><span>Cliente</span><span>CPF</span><span>Data Nascimento</span>
+      <span>${esc(String(p.cliente).toUpperCase())}</span><span>${esc(p.cpf||'—')}</span><span>${p.nascimento?fmtData(p.nascimento):'—'}</span></div>
+    <div style="margin-top:4px">Endereço</div><div>${esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(' - ')||'—')}${p.end?.cep?' - '+esc(p.end.cep):''}${p.referencia?' - Ref: '+esc(p.referencia):''}</div>
+    ${p.telefone?`<div style="margin-top:4px">Contato</div><div>WhatsApp: ${esc(p.telefone)}</div>`:''}
+    <div>Semana / ano: ${semAnoTxt(p)}</div>
+    <div>Tipo: ${acerto?'ACERTO':'ABERTURA'}${rev?' · REVENDA':''}</div>
+    <div class="n-g3" style="margin-top:4px"><span>Vendedor</span><span>Data Pedido</span><span>${acerto?'Data Acerto':'Data Retorno'}</span>
+      <span>${esc([p.rota,p.vendedor].filter(Boolean).join(' - '))}</span><span>${fmtData(p.data)}</span><span>${acerto?fmtData(p.acerto?.data||hoje()):fmtData(vencAtual(p))}</span></div>
+    ${p.hora?`<div class="n-c">Hora: ${esc(p.hora)}</div>`:''}<hr>
+    ${acerto ? tab('LEVOU', p.itens, i=>i.qtd) + tab('DEVOLVIDOS', p.itens.filter(i=>i.dev), i=>i.dev) + tab('VENDIDOS', p.itens.filter(i=>fica(i)>0), fica)
+      : tab(rev ? 'DEIXADOS PARA REVENDA' : 'VENDIDOS', p.itens, i=>i.qtd)}
+    <div class="n-sec">*** TOTAIS ***</div>
+    ${T('Bruto vendido:', `(${nP(fica)} itens)`, brl(bruto))}
+    ${T(rev?'Comissão (30%):':'Desconto (30%):', '', brl(r2(bruto-p.aReceber)))}
+    ${T('Líquido a pagar:', '', brl(p.aReceber), 'big')}
+    ${acerto || pagos.length ? `<hr><div class="n-sec">*** PAGAMENTOS ***</div>${pagos.length ? pagos.map(h=>T(`${fmtData(h.data)} ${esc(h.forma||'')}`, '', brl(h.valor))).join('') : '<div class="n-c">nenhum pagamento</div>'}${p.acerto?.troco?T('Troco:','',brl(p.acerto.troco)):''}${T('Saldo devedor:','',brl(saldo),'big')}` : ''}
+    <hr><div class="n-av">${acerto ? (saldo<=0.009 ? 'Acerto quitado. Nada mais a pagar neste pedido.' : `Fica pendente ${brl(saldo)} para ${fmtData(vencAtual(p))}.`) : `Recebi as mercadorias acima e me comprometo a ${rev?'acertar as vendidas e devolver as não vendidas':'pagar '+brl(saldo)} na data de retorno.`}</div>
+    ${saldo > 0.009 && typeof qrcode !== 'undefined' ? `<hr><div class="n-sec">*** PAGUE COM PIX ***</div><img class="n-qr" src="${qrDataUrl(pixCodigo(saldo, p.numero||p.id.slice(-6)))}"><div class="n-c">Valor: ${brl(saldo)}</div><div class="n-c" style="font-size:11px;word-break:break-all">Chave: ${esc(CONTA.pixChave)}<br>Recebedor: ${esc(CONTA.titular)} · CNPJ ${esc(CONTA.cnpj)}</div>` : ''}
+    ${D.cfg.avisos?`<hr><div class="n-av">${esc(D.cfg.avisos)}${D.cfg.fone?'\nTelefone '+esc(D.cfg.fone):''}</div>`:''}
+    <div class="n-ass">Assinatura da cliente</div>
+  </div>`;
+}
+// tela da notinha: ver, imprimir, mandar PDF e contrato no WhatsApp (abre sozinha ao salvar o pedido)
+async function verNota(p, modo = 'pedido', novo = false){
+  try { await carregarJs(QRLIB); } catch(e){}
+  fecharModal();
+  const ass = p.contrato && D.assin[p.contrato.token];
+  $('#nvT').textContent = novo ? `✅ Pedido ${p.numero||''} salvo` : '';
+  $('#nvB').innerHTML = notaHTML(p, modo); $('#nvB').scrollTop = 0; $('#notaV').classList.add('on');
+  $('#nvPr').textContent = '🖨 Imprimir nota'; $('#nvSh').textContent = `📲 Enviar ${modo==='acerto'?'acerto':'nota'} no WhatsApp`;
+  $('#nvCt').style.display = modo === 'acerto' ? 'none' : ''; $('#nvCt').textContent = ass ? '✍ Contrato já assinado ✓' : '✍ Enviar contrato no WhatsApp';
+  const ok = id => { const b = $(id); if (!b.textContent.endsWith('✓')) b.textContent += ' ✓'; };
+  $('#nvX').onclick = () => { $('#notaV').classList.remove('on'); if (pgAtual === p) telaAcerto(p); };
+  $('#nvPr').onclick = () => { imprimir(p, modo); ok('#nvPr'); };
+  $('#nvSh').onclick = async () => { await enviarWhats(p, modo); ok('#nvSh'); };
+  $('#nvCt').onclick = () => { if (ass) { verContrato(p); return; } enviarContrato(p); setTimeout(() => { if (p.contrato) ok('#nvCt'); }, 4000); };
+}
 /* ---------- pedido impresso (impressora térmica 58 mm) ---------- */
+// Nº do pedido = número-ano-semana, ex.: 2002-27-01. Cada vendedor tem a sua faixa de números (não repete entre celulares).
+const FAIXA = {Hugo: 1000, Fernando: 2000, Dennis: 3000};
 function numeroPedido(){
-  D.seq = (D.seq||0) + 1;
-  const ini = (D.cfg.vendedor||'X').trim().charAt(0).toUpperCase();
-  return ini + '-' + String(D.seq).padStart(4,'0');
+  const v = D.cfg.vendedor || '', i = D.cfg.vendedores.indexOf(v);
+  const base = FAIXA[v] ?? (i >= 0 ? (i + 1) * 1000 : 9000);
+  let n = Math.max(base, (D.seqV ||= {})[v] || 0);
+  for (const p of D.pedidos) { const m = String(p.numero||'').match(/^(\d{4,})-\d{2}-\d{2}$/); if (m && +m[1] > n && +m[1] < base + 1000) n = +m[1]; }
+  n++; D.seqV[v] = n;
+  const s = semAtual(), aa = String(s.cobrar || hoje()).slice(2,4);
+  const ss = String(+((s.nome||'').match(/\d+/) || [D.semanas.indexOf(s) + 1])[0]).padStart(2,'0');
+  return `${n}-${aa}-${ss}`;
 }
 function semanaAno(iso){
   const [y,m,d] = iso.split('-').map(Number), t = new Date(Date.UTC(y,m-1,d)), dia = t.getUTCDay()||7;
@@ -1383,11 +1467,12 @@ async function gerarPdf(p, modo){
   await carregarJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
   await carregarJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
   if (temPix()) { try { await carregarJs(QRLIB); } catch(e){} }
-  const box = document.createElement('div'); box.id='pdfBox'; box.className='cup';
-  box.innerHTML = viaHTML(p,'cliente',modo); document.body.appendChild(box);
+  const box = document.createElement('div'); box.id='pdfBox';
+  box.style.cssText = 'position:fixed;left:-10000px;top:0;width:440px';
+  box.innerHTML = notaHTML(p, modo); document.body.appendChild(box);
   try {
-    const cv = await html2canvas(box, {scale:3, backgroundColor:'#fff'});
-    const larg = 58, alt = larg * cv.height / cv.width;
+    const cv = await html2canvas(box.firstElementChild, {scale:2.5, backgroundColor:'#fdf9d9'});
+    const larg = 80, alt = larg * cv.height / cv.width;
     const pdf = new jspdf.jsPDF({unit:'mm', format:[larg, alt]});
     pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, larg, alt);
     return pdf.output('blob');
