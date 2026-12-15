@@ -31,7 +31,7 @@ function load(){
   D.cfg.loja ||= 'Rota Vestuário';
   D.cfg.avisos ??= 'Não trabalhamos com cheque, boleto ou conta para depósito.\nNão haverá segundo prazo.\nPagamento adiantado via Pix: enviar o comprovante para o telefone da loja.\nEm caso de viagem, deixe o dinheiro e os produtos com uma pessoa de confiança para o acerto na data combinada.';
   D.cfg.pixChave = CONTA.pixChave; D.cfg.pixNome = CONTA.pixNome; D.cfg.pixCidade = CONTA.pixCidade;
-  D.ipCob ||= {}; D.ipPag ||= {};
+  D.ipCob ||= {}; D.ipPag ||= {}; D.assin ||= {};
   D.seq ||= 0;
   if (D.cfg.vendedor && !D.cfg.vendedores.includes(D.cfg.vendedor)) D.cfg.vendedores.push(D.cfg.vendedor);
   D.semanas ||= [];
@@ -398,9 +398,10 @@ $('#bSalvar').addEventListener('click', () => {
     D.pedidos.push(p); save();
     const cid = $('#fCid').value; limparPedido(); $('#fCid').value = cid;  // mantém a cidade
     abrirModal(`<h3>Pedido ${esc(p.numero)} salvo!</h3><p class="mut">${esc(p.cliente)} · a receber ${brl(p.aReceber)} em ${fmtData(p.vencimento)}</p>
-      <div class="btns"><button class="btn acc full" id="mPr">Imprimir pedido para assinar</button><button class="btn full" style="background:#25d366" id="mWa">Enviar PDF pelo WhatsApp</button><button class="btn sec full" id="mX">Fechar</button></div>`);
+      <div class="btns"><button class="btn acc full" id="mPr">Imprimir pedido para assinar</button><button class="btn full" style="background:#25d366" id="mWa">Enviar PDF pelo WhatsApp</button><button class="btn full" id="mCt">✍ Enviar contrato para assinar</button><button class="btn sec full" id="mX">Fechar</button></div>`);
     $('#mPr').onclick = () => imprimir(p);
     $('#mWa').onclick = () => enviarWhats(p);
+    $('#mCt').onclick = () => enviarContrato(p);
     $('#mX').onclick = fecharModal;
   };
   if (!pos && posCli) { salvar(posCli); return; }
@@ -573,6 +574,7 @@ function telaAcerto(p){
       ${p.lat!=null?'<div class="miniMap" id="aMap"></div>':''}
       <div class="btns">${botoesContato(p)}</div>
     </div>
+    ${cardContrato(p)}
     ${p.audio ? `<div class="card"><div class="secT">🎙 Áudio da explicação <span class="mut" style="margin-left:auto">${fmtDur(p.audio.dur||0)}</span></div><div id="aAud" class="mut">carregando…</div></div>` : ''}
     <div class="card"><div class="secT">📝 Observação</div><textarea id="pgObs" placeholder="Anotação sobre este pedido…">${esc(p.obs||'')}</textarea></div>
     <div class="btns">
@@ -596,6 +598,8 @@ function telaAcerto(p){
   if ($('#pgNao')) $('#pgNao').onclick = () => modalNaoPagou(p);
   $('#pgMais').onclick = () => modalDetalhe(p);
   if (p.audio) playerAudio(p.audio, '#aAud');
+  if ($('#ctEnv')) $('#ctEnv').onclick = () => enviarContrato(p);
+  if ($('#ctVer')) $('#ctVer').onclick = () => verContrato(p);
   document.querySelectorAll('#page [data-ipc]').forEach(b => b.onclick = () => modalCobrancaIP(p, D.ipCob[b.dataset.ipc]));
   if (p.lat != null && typeof L !== 'undefined') setTimeout(() => {
     if (pgAtual !== p || !$('#aMap')) return;
@@ -719,6 +723,97 @@ function modalPagamento(p, st){
     fecharModal(); redesenhar(p);
     if (tr) toast(`Pagamento lançado · troco ${brl(tr)}`); else toast(falta(p) <= 0.009 ? 'Quitado! Toque em ✓ para imprimir' : `Pagamento lançado · falta ${brl(falta(p))}`);
   });
+}
+
+/* ---------- contrato com assinatura eletrônica (link pelo WhatsApp) ---------- */
+function textoContrato(p){
+  const rev = p.tipo === 'revenda';
+  const itens = p.itens.map(i => `- ${i.qtd} x ${i.nome} (${i.codigo}) - ${brl(i.preco)} cada = ${brl(i.qtd*i.preco)}`).join('\n');
+  const tot = r2(p.itens.reduce((s,i)=>s+i.qtd*i.preco,0));
+  const cab = `TERMO DE COMPROMISSO\n${rev ? 'Consignação para revenda' : 'Compra com pagamento no acerto'} · Pedido ${p.numero || p.id} - ${fmtData(p.data)}\n\n` +
+    `LOJA: ${D.cfg.loja || 'Rota Vestuário'}, de ${CONTA.titular}, CNPJ ${CONTA.cnpj}. Vendedor(a): ${D.cfg.vendedor || p.vendedor || ''}.\n` +
+    `CLIENTE: ${p.cliente}${p.cpf ? ', CPF ' + p.cpf : ''}${p.nascimento ? ', nascida em ' + fmtData(p.nascimento) : ''}, endereço: ${[p.endereco, p.bairro, p.cidade].filter(Boolean).join(' - ') || 'não informado'}${p.telefone ? ', WhatsApp ' + p.telefone : ''}.\n\n` +
+    `1. PRODUTOS RECEBIDOS\n${itens}\nTotal pelo preço de tabela: ${brl(tot)}.\n\n`;
+  const corpo = rev
+    ? `2. REVENDA. A cliente recebe os produtos acima em consignação para revender. No dia do acerto, ${fmtData(p.vencimento)}, ela paga o valor das peças vendidas pelo preço de tabela, descontada a sua comissão de 30%, e devolve as peças que não vendeu.\n\n` +
+      `3. PAGAMENTO. O pagamento é feito no acerto, em dinheiro, Pix ou cartão (link da InfinitePay em nome de ${CONTA.titular}). Não aceitamos cheque nem boleto. Se vender tudo, o valor a pagar é ${brl(p.aReceber)}.${p.entrada ? ` Já foi paga uma entrada de ${brl(p.entrada)}.` : ''}\n\n` +
+      `4. RESPONSABILIDADE. As peças ficam sob a guarda e a responsabilidade da cliente até o acerto. Peça danificada, perdida ou não devolvida é considerada vendida e cobrada pelo preço de tabela, menos a comissão.\n\n`
+    : `2. PAGAMENTO. A cliente paga no dia do acerto, ${fmtData(p.vencimento)}, com 30% de desconto sobre o preço de tabela: ${brl(p.aReceber)}.${p.entrada ? ` Já foi paga uma entrada de ${brl(p.entrada)}.` : ''} O pagamento é em dinheiro, Pix ou cartão (link da InfinitePay em nome de ${CONTA.titular}). Não aceitamos cheque nem boleto.\n\n` +
+      `3. DEVOLUÇÃO. No dia do acerto a cliente pode devolver as peças que não quiser ficar, sem uso e com etiqueta, e paga só pelas que ficar.\n\n` +
+      `4. RESPONSABILIDADE. Até o acerto, as peças ficam sob a responsabilidade da cliente. Peça danificada ou não devolvida é cobrada pelo valor deste contrato.\n\n`;
+  return cab + corpo +
+    `5. PRAZO. Não há segundo prazo. Em caso de viagem, a cliente deve deixar o pagamento e as peças com uma pessoa de confiança para o acerto na data combinada.\n\n` +
+    `6. DECLARAÇÕES DA CLIENTE. A cliente declara que: os dados informados são verdadeiros e de sua responsabilidade; recebeu os produtos acima em perfeito estado; vai fazer o acerto na data combinada; e sabe que, se não cumprir o combinado, a loja pode tomar as medidas administrativas e legais cabíveis para receber o valor.\n\n` +
+    `7. ACEITE. Este termo é feito de forma livre, amigável e transparente entre as partes. Ao assinar, a cliente confirma que leu, entendeu e concorda com todos os produtos, valores e condições acima. As assinaturas eletrônicas da cliente e do(a) vendedor(a) têm o mesmo valor de uma assinatura no papel (Lei 14.063/2020 e MP 2.200-2/2001, art. 10, § 2º), e este documento pode ser usado para comprovar o compromisso, inclusive para fins legais.`;
+}
+const tokenNovo = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return [...a].map(x => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 56]).join(''); };
+function linkContrato(token){ return location.origin + location.pathname.replace(/[^/]*$/, '') + 'contrato.html#t=' + token + '&u=' + encodeURIComponent(D.cfg.nuvemUrl); }
+function cardContrato(p){
+  const c = p.contrato, a = c && D.assin[c.token];
+  return `<div class="card"><div class="secT">📄 Contrato ${a ? '<span class="bdg ok" style="margin-left:auto">Assinado</span>' : c ? '<span class="bdg" style="margin-left:auto">Aguardando assinatura</span>' : ''}</div>
+    ${a ? `<div class="mut">Assinado por <b>${esc(a.nome)}</b> em ${new Date(a.assinadoEm).toLocaleString('pt-BR')}</div>${a.img ? `<img src="${esc(a.img)}" alt="Assinatura" style="display:block;max-width:100%;height:80px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:10px;margin-top:8px">` : ''}`
+      : c ? `<div class="mut">Enviado em ${new Date(c.enviadoEm).toLocaleString('pt-BR')}. Quando a cliente assinar, aparece aqui sozinho.</div>`
+      : '<div class="mut">Mande o contrato pelo WhatsApp: a cliente abre o link, lê e assina com o dedo.</div>'}
+    <div class="btns">${a ? '<button class="btn sec sm" id="ctVer">Ver contrato assinado</button>' : `<button class="btn sm" id="ctEnv">✍ ${c ? 'Reenviar' : 'Enviar'} contrato pelo WhatsApp</button>${c ? '<button class="btn sec sm" id="ctVer">Ver contrato</button>' : ''}`}</div></div>`;
+}
+function padAssinatura(cv){
+  const g = cv.getContext('2d'); let desenhou = false, ult = null;
+  const ajusta = () => { const r = cv.getBoundingClientRect(), k = window.devicePixelRatio || 1; cv.width = Math.round(r.width*k); cv.height = Math.round(r.height*k); g.setTransform(k,0,0,k,0,0); g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#111'; desenhou = false; };
+  ajusta();
+  const pt = e => { const r = cv.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
+  cv.style.touchAction = 'none';
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); ult = pt(e); g.beginPath(); g.arc(ult.x, ult.y, 1, 0, 7); g.fill(); desenhou = true; };
+  cv.onpointermove = e => { if (!ult) return; const q = pt(e); g.beginPath(); g.moveTo(ult.x, ult.y); g.lineTo(q.x, q.y); g.stroke(); ult = q; };
+  cv.onpointerup = cv.onpointercancel = () => { ult = null; };
+  return { limpar: ajusta, vazio: () => !desenhou, png: () => { const o = document.createElement('canvas'); o.width = 500; o.height = Math.round(500*cv.height/cv.width); const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0,0,o.width,o.height); og.drawImage(cv, 0, 0, o.width, o.height); return o.toDataURL('image/png'); } };
+}
+function enviarContrato(p){
+  if (p.contrato && D.assin[p.contrato.token]) { toast('Esse contrato já foi assinado.'); return; }
+  const v = D.cfg.vendedor || p.vendedor || '';
+  D.cfg.assVend ||= {};
+  const salva = D.cfg.assVend[v];
+  abrirModal(`<h3>Assinatura do vendedor</h3><p class="mut">${esc(v)} assina primeiro. Depois o termo vai para ${esc(p.cliente)} assinar pelo WhatsApp.</p>
+    ${salva ? `<div id="avS"><img src="${salva}" alt="Sua assinatura" style="display:block;width:100%;height:110px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:12px"><div class="btns"><button class="btn ok full" id="avUsar">Usar minha assinatura</button><button class="btn sec full" id="avNova">Assinar de novo</button></div></div>` : ''}
+    <div id="avD" style="${salva ? 'display:none' : ''}"><canvas id="avC" style="display:block;width:100%;height:150px;background:#fff;border:2px dashed #cfc6b5;border-radius:12px"></canvas>
+      <div class="mut" style="text-align:center">Assine com o dedo no quadro</div>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="avLem" checked style="width:auto"> Guardar minha assinatura neste celular</label>
+      <div class="btns"><button class="btn sec" id="avLimpa">Limpar</button><button class="btn ok" id="avOk" style="flex:1">Assinar e gerar o link</button></div></div>
+    <div class="btns"><button class="btn sec full" id="avX">Cancelar</button></div>`);
+  let pad = null; const abrirPad = () => { $('#avD').style.display = ''; if ($('#avS')) $('#avS').style.display = 'none'; pad = padAssinatura($('#avC')); };
+  if (!salva) abrirPad();
+  $('#avX').onclick = fecharModal;
+  if ($('#avUsar')) $('#avUsar').onclick = () => gerarContrato(p, salva);
+  if ($('#avNova')) $('#avNova').onclick = abrirPad;
+  $('#avLimpa').onclick = () => pad && pad.limpar();
+  $('#avOk').onclick = () => { if (!pad || pad.vazio()) { toast('Faça a assinatura no quadro.'); return; } const img = pad.png(); if ($('#avLem').checked) { D.cfg.assVend[v] = img; gravarLocal(); } gerarContrato(p, img); };
+}
+async function gerarContrato(p, assVend){
+  if (!nuvemOk()) { toast('Ligue a sincronização da nuvem (⚙) para mandar contrato.'); return; }
+  if (!navigator.onLine) { toast('Precisa de internet para gerar o link do contrato.'); return; }
+  if (p.contrato && D.assin[p.contrato.token]) { toast('Esse contrato já foi assinado.'); return; }
+  toast('Gerando o contrato…');
+  const token = p.contrato?.token || tokenNovo(), agora = new Date().toISOString();
+  const dados = {token, pedidoId: p.id, numero: p.numero || '', cliente: p.cliente, cpf: p.cpf || '', loja: D.cfg.loja || 'Rota Vestuário', titular: CONTA.titular, cnpj: CONTA.cnpj, vendedor: D.cfg.vendedor || p.vendedor || '', assVendedor: assVend || '', texto: textoContrato(p), criado: agora};
+  try { const j = await chamarNuvem('POST', {vendedor: D.cfg.vendedor, itens: [{tipo: 'contrato', id: token, alterado: agora, dados}]}); if (!j.ok) throw new Error(j.erro || 'erro'); }
+  catch(e){ toast(String(e.message) === 'senha' ? 'Senha da nuvem errada.' : 'Não consegui gerar o contrato. Tente de novo.'); return; }
+  p.contrato = {token, enviadoEm: agora, texto: dados.texto, vendedor: dados.vendedor, assVendedor: assVend || ''}; p.alterado = agora; save();
+  const link = linkContrato(token), n = waNum(p.telefone);
+  const msg = `Olá, ${p.cliente.split(' ')[0]}! Aqui é ${D.cfg.vendedor || p.vendedor || ''}, da ${D.cfg.loja || 'Rota Vestuário'}. Segue o termo do seu pedido${p.numero ? ' ' + p.numero : ''} para assinar. Toque no link, leia e assine com o dedo:\n${link}`;
+  abrirModal(`<h3>Contrato pronto</h3><p class="mut">Mande para ${esc(p.cliente)}. Quando ela assinar, o contrato aparece assinado no pedido.</p>
+    <div class="btns">${n ? `<a class="btn full" style="background:#25d366" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}" id="ctWa">Mandar no WhatsApp da cliente</a>` : ''}<button class="btn sec full" id="ctCp">Copiar link</button><button class="btn sec full" id="ctX">Fechar</button></div>`);
+  $('#ctCp').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copiado'); } catch(e){ prompt('Copie o link:', link); } };
+  $('#ctX').onclick = () => { fecharModal(); redesenhar(p); };
+  if ($('#ctWa')) $('#ctWa').addEventListener('click', () => setTimeout(() => { fecharModal(); redesenhar(p); }, 300));
+}
+function verContrato(p){
+  const c = p.contrato, a = c && D.assin[c.token];
+  abrirModal(`<h3>Contrato ${a ? 'assinado' : '(aguardando assinatura)'}</h3>
+    <div style="white-space:pre-wrap;font-size:13px;line-height:1.45;background:#f8f6f1;border-radius:10px;padding:10px;max-height:50vh;overflow:auto">${esc(c?.texto || textoContrato(p))}</div>
+    ${a ? `<div class="aviso ok">Assinado por <b>${esc(a.nome)}</b>${a.cpf ? ', CPF ' + esc(a.cpf) : ''}, em ${new Date(a.assinadoEm).toLocaleString('pt-BR')}.<br>Código de verificação: ${esc(String(a.hash||'').slice(0,16))}</div>
+      <div class="btns">${a.pdfUrl ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(a.pdfUrl)}">Abrir PDF no Drive</a>` : ''}${a.imgUrl ? `<a class="btn sec sm" target="_blank" rel="noopener" href="${esc(a.imgUrl)}">Assinatura no Drive</a>` : ''}</div>` : ''}
+    <div class="g2" style="margin-top:10px">${[['CLIENTE', a?.img, p.cliente], ['VENDEDOR(A)', c?.assVendedor, c?.vendedor || p.vendedor]].map(([t, im, nm]) => `<div style="border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center"><div class="k">${t}</div>${im ? `<img src="${esc(im)}" alt="Assinatura" style="display:block;width:100%;height:70px;object-fit:contain">` : '<div class="mut" style="height:70px;display:flex;align-items:center;justify-content:center">aguardando</div>'}<div style="border-top:1px solid #333;font-size:12px;font-weight:700;padding-top:3px">${esc(String(nm||'').toUpperCase())}</div></div>`).join('')}</div>
+    <div class="btns"><button class="btn sec full" id="cvcX">Fechar</button></div>`);
+  $('#cvcX').onclick = fecharModal;
 }
 
 /* ---------- InfinitePay: cobrança com confirmação automática ---------- */
@@ -1111,6 +1206,8 @@ function aplicarRemoto(itens){
       else if ((d.alterado||'') > (D.depositos[k].alterado||'')) { D.depositos[k] = d; mudou++; }
     } else if (it.tipo === 'cobrancaip') {
       if (linkIPValido(d.url)) D.ipCob[it.id] = d;
+    } else if (it.tipo === 'assinatura') {
+      if (!D.assin[it.id]) { D.assin[it.id] = d; mudou++; if (D.pedidos.some(p => p.contrato?.token === it.id)) toast(`✍ Contrato assinado: ${d.cliente || d.nome}`); }
     } else if (it.tipo === 'pagamentoip') {
       if (!D.ipPag[it.id]) { D.ipPag[it.id] = d; mudou++; }
     } else if (it.tipo === 'semana') {
@@ -1150,7 +1247,7 @@ async function sincNuvem(manual){
     const mudou = aplicarRemoto(j2.itens || []) + reconciliarIP();
     D.nuvemDesde = j2.agora;
     gravarLocal(); marcarPendentes();
-    if (mudou) renderTudo();
+    if (mudou) { renderTudo(); if (pgAtual && !$('#modal').classList.contains('on')) telaAcerto(pgAtual); }
     if (manual) toast(mudou ? `Sincronizado · ${mudou} novidade(s) da equipe` : 'Tudo sincronizado ☁');
   } catch(e) {
     marcarPendentes();
