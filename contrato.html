@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Assinar termo de compromisso</title>
+<meta name="theme-color" content="#0f3d3e">
+<meta name="robots" content="noindex">
+<style>
+:root{--pri:#0f3d3e;--acc:#e07a2f;--ok:#2e8b57;--bad:#c0392b;--line:#e3ded3;--mut:#66706e}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f1ea;color:#1c2423;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:12px 16px;text-align:center}
+header b{display:block;font-size:18px}header small{color:var(--mut);font-size:13px}
+main{max-width:720px;margin:0 auto;padding:14px 14px 120px}
+.doc{background:#fff;border-radius:14px;padding:20px 18px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.doc h1{font:700 17px/1.3 Georgia,serif;letter-spacing:.12em;text-align:center;margin:4px 0 2px}
+.doc .sub{text-align:center;color:var(--mut);font-size:13px;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:12px}
+.txt{white-space:pre-wrap;font-size:14.5px;line-height:1.55}
+.k{font-size:11px;letter-spacing:.14em;color:var(--mut);text-transform:uppercase;margin:22px 0 8px}
+.assn{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.box{border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;background:#fff}
+.box .t{font-size:11px;letter-spacing:.12em;color:var(--mut);text-align:left;margin-bottom:4px}
+.area{height:86px;border:1.5px dashed #cfc6b5;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#a89f8f;font-size:13px;overflow:hidden}
+.area img{max-width:100%;max-height:100%}
+.area.on{border:2px solid var(--ok)}
+.nm{border-top:1px solid #333;margin-top:8px;padding-top:4px;font-size:12.5px;font-weight:700;letter-spacing:.04em}
+.cpf{font-size:11.5px;color:var(--mut)}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+input{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:14.5px;color:#1c2423}
+.chk input{width:22px;height:22px;flex:none;margin-top:1px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#111a2a;padding:12px 14px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;z-index:6}
+.btn{flex:1;border:0;border-radius:12px;padding:15px;font:inherit;font-weight:700;font-size:17px;background:#8bd18f;color:#0b2a12}
+.btn:disabled{opacity:.5}
+.btn.sec{flex:none;background:#2a3344;color:#fff;font-weight:600}
+.msg{border-radius:12px;padding:12px 14px;margin:12px 0;font-size:15px}
+.msg.ok{background:#e3f2e8;color:#1f5e3b}.msg.bad{background:#fde3df;color:#8f2418}
+.pad{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:none;align-items:flex-end}
+.pad.on{display:flex}
+.pad .in{background:#fff;width:100%;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.pad canvas{display:block;width:100%;height:42vh;max-height:300px;background:#fff;border:2px dashed #cfc6b5;border-radius:12px;touch-action:none}
+.pad .row{display:flex;gap:10px;margin-top:10px}
+.lo{text-align:center;padding:60px 10px;color:var(--mut)}
+@media print{header,.bar,.pad,#form,.noprint{display:none!important}body{background:#fff}main{padding:0}.doc{box-shadow:none}}
+</style>
+</head>
+<body>
+<header><b>Assinar termo</b><small>🔒 Documento seguro · Rota Vestuário</small></header>
+<main id="m"><div class="lo">Carregando o documento…</div></main>
+<div class="bar" id="bar" style="display:none"><button class="btn" id="bOk" disabled>Concluir assinatura</button></div>
+<div class="pad" id="pad"><div class="in">
+  <b>Assine com o dedo</b><div class="cpf" style="margin-bottom:8px">Faça sua assinatura no quadro abaixo.</div>
+  <canvas id="cv"></canvas>
+  <div class="row"><button class="btn sec" id="pLimpa">Limpar</button><button class="btn sec" id="pX">Cancelar</button><button class="btn" id="pOk">Pronto</button></div>
+</div></div>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const soDig = s => String(s||'').replace(/\D/g,'');
+const mascCpf = s => { const d = soDig(s).slice(0,11); return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2'); };
+const h = new URLSearchParams(location.hash.slice(1));
+const T = h.get('t') || '', U = h.get('u') || '';
+const URL_OK = /^https:\/\/script\.google(usercontent)?\.com\//.test(U) || /^http:\/\/127\.0\.0\.1:\d+\//.test(U);
+let C = null, assImg = '';
+
+function erro(m){ $('#m').innerHTML = `<div class="msg bad">${esc(m)}</div>`; $('#bar').style.display = 'none'; }
+async function carregar(){
+  if (!T || !URL_OK) return erro('Link inválido. Peça um novo link para quem te atendeu.');
+  try {
+    const r = await fetch(U + (U.includes('?') ? '&' : '?') + 'contrato=' + encodeURIComponent(T), {cache:'no-store'});
+    const j = await r.json();
+    if (!j.ok) return erro('Não encontrei este termo. Peça um novo link para quem te atendeu.');
+    C = j.contrato; desenhar(j.assinatura);
+  } catch(e){ erro('Sem conexão. Confira a internet e abra o link de novo.'); }
+}
+function desenhar(a){
+  const assinado = !!a;
+  const vend = C.vendedor || '';
+  $('#m').innerHTML = `<div class="doc">
+    <h1>TERMO DE COMPROMISSO</h1><div class="sub">${esc(C.loja)} · Pedido ${esc(C.numero)}</div>
+    <div class="txt">${esc(String(C.texto).replace(/^TERMO DE COMPROMISSO\n/, ''))}</div>
+    <div class="k">Assinaturas</div>
+    <div class="assn">
+      <div class="box"><div class="t">CLIENTE</div><div class="area ${assinado?'on':''}" id="aCli">${assinado && a.img ? `<img src="${esc(a.img)}" alt="Assinatura da cliente">` : 'Toque para assinar'}</div>
+        <div class="nm">${esc(String(assinado ? a.nome : C.cliente).toUpperCase())}</div><div class="cpf">${C.cpf ? 'CPF: ' + esc(C.cpf) : '&nbsp;'}</div></div>
+      <div class="box"><div class="t">VENDEDOR(A)</div><div class="area ${C.assVendedor?'on':''}">${C.assVendedor ? `<img src="${esc(C.assVendedor)}" alt="Assinatura do vendedor">` : ''}</div>
+        <div class="nm">${esc(vend.toUpperCase())}</div><div class="cpf">${esc(C.titular || '')}</div></div>
+    </div>
+    ${assinado ? `<div class="msg ok">✅ <b>Termo assinado</b> por ${esc(a.nome)} em ${new Date(a.assinadoEm).toLocaleString('pt-BR')}.<br><span style="font-size:13px">Código de verificação: ${esc(String(a.hash||'').slice(0,16))}</span></div>
+      <div class="noprint" style="text-align:center"><button class="btn sec" style="background:#e8e4da;color:#1c2423" onclick="print()">Salvar cópia (PDF)</button></div>`
+    : `<div id="form"><label>Seu nome completo</label><input id="fNome" value="${esc(C.cliente)}" autocomplete="name">
+      <label>Seu CPF</label><input id="fCpf" inputmode="numeric" placeholder="000.000.000-00" autocomplete="off">
+      <label class="chk"><input type="checkbox" id="fOk"> Li o termo acima e concordo com os produtos, valores e condições.</label>
+      <div class="msg bad" id="fErr" style="display:none"></div></div>`}
+  </div>`;
+  if (assinado) { $('#bar').style.display = 'none'; return; }
+  $('#bar').style.display = 'flex';
+  $('#aCli').onclick = abrirPad;
+  $('#fCpf').oninput = e => { e.target.value = mascCpf(e.target.value); valida(); };
+  $('#fNome').oninput = valida; $('#fOk').onchange = valida;
+  valida();
+}
+function valida(){
+  const ok = assImg && $('#fNome').value.trim().length >= 5 && soDig($('#fCpf').value).length === 11 && $('#fOk').checked;
+  $('#bOk').disabled = !ok;
+  $('#bOk').textContent = !assImg ? 'Assine no quadro "Cliente"' : ok ? 'Concluir assinatura' : 'Preencha nome, CPF e o aceite';
+  if (!assImg) $('#bOk').disabled = false;
+  return ok;
+}
+/* quadro de assinatura */
+let g, desenhou = false, ult = null;
+function abrirPad(){
+  $('#pad').classList.add('on');
+  const cv = $('#cv'), r = cv.getBoundingClientRect(), k = devicePixelRatio || 1;
+  cv.width = Math.round(r.width*k); cv.height = Math.round(r.height*k); g = cv.getContext('2d'); g.setTransform(k,0,0,k,0,0);
+  g.lineWidth = 2.6; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#111'; g.fillStyle = '#111'; desenhou = false;
+}
+const pt = e => { const r = $('#cv').getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
+$('#cv').onpointerdown = e => { $('#cv').setPointerCapture(e.pointerId); ult = pt(e); g.beginPath(); g.arc(ult.x, ult.y, 1.2, 0, 7); g.fill(); desenhou = true; };
+$('#cv').onpointermove = e => { if (!ult) return; const q = pt(e); g.beginPath(); g.moveTo(ult.x, ult.y); g.lineTo(q.x, q.y); g.stroke(); ult = q; };
+$('#cv').onpointerup = $('#cv').onpointercancel = () => { ult = null; };
+$('#pLimpa').onclick = abrirPad;
+$('#pX').onclick = () => $('#pad').classList.remove('on');
+$('#pOk').onclick = () => {
+  if (!desenhou) return;
+  const cv = $('#cv'), o = document.createElement('canvas'); o.width = 500; o.height = Math.round(500*cv.height/cv.width);
+  const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0,0,o.width,o.height); og.drawImage(cv, 0, 0, o.width, o.height);
+  assImg = o.toDataURL('image/png');
+  $('#aCli').innerHTML = `<img src="${assImg}" alt="Sua assinatura">`; $('#aCli').classList.add('on');
+  $('#pad').classList.remove('on'); valida();
+};
+$('#bOk').onclick = async () => {
+  if (!assImg) return abrirPad();
+  if (!valida()) return;
+  const b = $('#bOk'); b.disabled = true; b.textContent = 'Enviando…'; $('#fErr').style.display = 'none';
+  try {
+    const r = await fetch(U, {method:'POST', body: JSON.stringify({assinar: {token: T, nome: $('#fNome').value.trim(), cpf: $('#fCpf').value, aceite: true, img: assImg, ua: navigator.userAgent.slice(0,250)}})});
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.erro || 'erro');
+    scrollTo(0,0); desenhar(j.assinatura);
+  } catch(e){ $('#fErr').textContent = 'Não consegui enviar: ' + e.message + '. Confira a internet e tente de novo.'; $('#fErr').style.display = ''; b.disabled = false; valida(); }
+};
+carregar();
+})();
+</script>
+</body>
+</html>
