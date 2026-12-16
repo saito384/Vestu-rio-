@@ -17,6 +17,9 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 120px}
 .doc h1{font:700 17px/1.3 Georgia,serif;letter-spacing:.12em;text-align:center;margin:4px 0 2px}
 .doc .sub{text-align:center;color:var(--mut);font-size:13px;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:12px}
 .txt{white-space:pre-wrap;font-size:14.5px;line-height:1.55}
+.nota{white-space:pre;overflow-x:auto;font:12.5px/1.4 "Courier New",Courier,monospace;background:#fdf9d9;border:1px solid #ece3b5;border-radius:10px;padding:12px 10px;margin-bottom:18px;color:#111}
+.pg{font-size:11px;letter-spacing:.14em;color:var(--mut);text-transform:uppercase;margin:4px 0 8px;text-align:center}
+@media print{.nota{break-after:page;page-break-after:always;border:0}}
 .k{font-size:11px;letter-spacing:.14em;color:var(--mut);text-transform:uppercase;margin:22px 0 8px}
 .assn{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .box{border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;background:#fff}
@@ -78,10 +81,11 @@ async function carregar(){
 }
 function desenhar(a){
   const assinado = !!a;
-  const vend = C.vendedor || '';
+  const vend = C.vendedor || '', pags = String(C.texto).split('\f');
   $('#m').innerHTML = `<div class="doc">
+    ${pags.length > 1 ? `<div class="pg">Página 1 de 2 · Pedido</div><div class="nota">${esc(pags[0])}</div><div class="pg">Página 2 de 2 · Termo</div>` : ''}
     <h1>TERMO DE COMPROMISSO</h1><div class="sub">${esc(C.loja)} · Pedido ${esc(C.numero)}</div>
-    <div class="txt">${esc(String(C.texto).replace(/^TERMO DE COMPROMISSO\n/, ''))}</div>
+    <div class="txt">${esc(String(pags[pags.length - 1]).replace(/^TERMO DE COMPROMISSO\n/, ''))}</div>
     <div class="k">Assinaturas</div>
     <div class="assn">
       <div class="box"><div class="t">CLIENTE</div><div class="area ${assinado?'on':''}" id="aCli">${assinado && a.img ? `<img src="${esc(a.img)}" alt="Assinatura da cliente">` : 'Toque para assinar'}</div>

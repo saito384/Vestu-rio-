@@ -778,6 +778,29 @@ function textoContrato(p){
     `6. DECLARAÇÕES DA CLIENTE. A cliente declara que: os dados informados são verdadeiros e de sua responsabilidade; recebeu os produtos acima em perfeito estado; vai fazer o acerto na data combinada; e sabe que, se não cumprir o combinado, a loja pode tomar as medidas administrativas e legais cabíveis para receber o valor.\n\n` +
     `7. ACEITE. Este termo é feito de forma livre, amigável e transparente entre as partes. Ao assinar, a cliente confirma que leu, entendeu e concorda com todos os produtos, valores e condições acima. As assinaturas eletrônicas da cliente e do(a) vendedor(a) têm o mesmo valor de uma assinatura no papel (Lei 14.063/2020 e MP 2.200-2/2001, art. 10, § 2º), e este documento pode ser usado para comprovar o compromisso, inclusive para fins legais.`;
 }
+// notinha do pedido em texto (1ª página do contrato, igual à nota impressa). Vai junto no código de verificação.
+function notaTexto(p){
+  const W = 40, R = v => brl(v).replace(/\s/g,' '), cen = t => ' '.repeat(Math.max(0, Math.floor((W - t.length)/2))) + t;
+  const duas = (a, b) => { a = String(a); b = String(b); const e = W - a.length - b.length; return e >= 1 ? a + ' '.repeat(e) + b : a + '\n' + ' '.repeat(Math.max(0, W - b.length)) + b; };
+  const qb = t => { const out = []; for (const par of String(t).split('\n')) { let l = ''; for (const w of par.split(/\s+/).filter(Boolean)) { if (!l) l = w; else if ((l + ' ' + w).length <= W) l += ' ' + w; else { out.push(l); l = w; } } out.push(l); } return out.join('\n'); };
+  const hr = '-'.repeat(W), rev = p.tipo === 'revenda', bruto = r2(p.itens.reduce((s,i)=>s+i.qtd*i.preco,0));
+  const m = String(p.numero||'').match(/^\d+-(\d{2})-(\d{2})$/);
+  return [cen(String(D.cfg.loja || 'Rota Vestuário').toUpperCase()), cen('PEDIDO'), hr,
+    'Pedido: ' + (p.numero || p.id.slice(-6).toUpperCase()), qb('Cliente: ' + String(p.cliente).toUpperCase()),
+    'CPF: ' + (p.cpf || '—') + (p.nascimento ? '   Nasc.: ' + fmtData(p.nascimento) : ''),
+    qb('Endereço: ' + ([p.endereco, p.bairro, p.cidade].filter(Boolean).join(' - ') || '—') + (p.referencia ? ' - Ref: ' + p.referencia : '')),
+    ...(p.telefone ? ['WhatsApp: ' + p.telefone] : []),
+    'Semana / ano: ' + (m ? `${+m[2]} / ${m[1]}` : (p.semanaNome || '')) + '   Tipo: ABERTURA' + (rev ? ' REVENDA' : ''),
+    qb('Vendedor: ' + [p.rota, p.vendedor].filter(Boolean).join(' - ')),
+    'Data pedido: ' + fmtData(p.data) + (p.hora ? ' ' + p.hora : ''), 'Data retorno: ' + fmtData(vencAtual(p)), hr,
+    cen(rev ? '*** DEIXADOS PARA REVENDA ***' : '*** VENDIDOS ***'),
+    ...p.itens.map(i => qb(i.nome) + '\n' + duas(`  ${i.qtd} x ${R(i.preco)}`, R(i.qtd*i.preco))), hr,
+    cen('*** TOTAIS ***'), duas(`Bruto vendido (${p.itens.reduce((s,i)=>s+i.qtd,0)} itens)`, R(bruto)),
+    duas(rev ? 'Comissão (30%)' : 'Desconto (30%)', '-' + R(r2(bruto - p.aReceber))), duas('LÍQUIDO A PAGAR', R(p.aReceber)),
+    ...(p.entrada ? [duas('Entrada paga', R(p.entrada))] : []), hr,
+    qb(`Recebi as mercadorias acima e me comprometo a ${rev ? 'acertar as vendidas e devolver as não vendidas' : 'pagar ' + R(falta(p))} na data de retorno.`),
+    ...(D.cfg.avisos ? [hr, qb(D.cfg.avisos)] : [])].join('\n');
+}
 const tokenNovo = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return [...a].map(x => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 56]).join(''); };
 function linkContrato(token){ return location.origin + location.pathname.replace(/[^/]*$/, '') + 'contrato.html#t=' + token + '&u=' + encodeURIComponent(D.cfg.nuvemUrl); }
 function cardContrato(p){
@@ -825,7 +848,7 @@ async function gerarContrato(p, assVend, depois){
   if (p.contrato && D.assin[p.contrato.token]) { toast('Esse contrato já foi assinado.'); return; }
   toast('Gerando o contrato…');
   const token = p.contrato?.token || tokenNovo(), agora = new Date().toISOString();
-  const dados = {token, pedidoId: p.id, numero: p.numero || '', cliente: p.cliente, cpf: p.cpf || '', loja: D.cfg.loja || 'Rota Vestuário', titular: CONTA.titular, cnpj: CONTA.cnpj, vendedor: D.cfg.vendedor || p.vendedor || '', assVendedor: assVend || '', texto: textoContrato(p), criado: agora};
+  const dados = {token, pedidoId: p.id, numero: p.numero || '', cliente: p.cliente, cpf: p.cpf || '', loja: D.cfg.loja || 'Rota Vestuário', titular: CONTA.titular, cnpj: CONTA.cnpj, vendedor: D.cfg.vendedor || p.vendedor || '', assVendedor: assVend || '', texto: notaTexto(p) + '\f' + textoContrato(p), criado: agora};
   try { const j = await chamarNuvem('POST', {vendedor: D.cfg.vendedor, itens: [{tipo: 'contrato', id: token, alterado: agora, dados}]}); if (!j.ok) throw new Error(j.erro || 'erro'); }
   catch(e){ toast(String(e.message) === 'senha' ? 'Senha da nuvem errada.' : 'Não consegui gerar o contrato. Tente de novo.'); return; }
   p.contrato = {token, enviadoEm: agora, texto: dados.texto, vendedor: dados.vendedor, assVendedor: assVend || ''}; p.alterado = agora; save();
@@ -841,7 +864,7 @@ async function gerarContrato(p, assVend, depois){
 function verContrato(p){
   const c = p.contrato, a = c && D.assin[c.token];
   abrirModal(`<h3>Contrato ${a ? 'assinado' : '(aguardando assinatura)'}</h3>
-    <div style="white-space:pre-wrap;font-size:13px;line-height:1.45;background:#f8f6f1;border-radius:10px;padding:10px;max-height:50vh;overflow:auto">${esc(c?.texto || textoContrato(p))}</div>
+    <div style="max-height:50vh;overflow:auto">${String(c?.texto || notaTexto(p) + '\f' + textoContrato(p)).split('\f').map((t, k, l) => `<div style="white-space:pre-wrap;${l.length > 1 && k === 0 ? 'font:12px/1.35 \'Courier New\',monospace;background:#fdf9d9;overflow-x:auto' : 'font-size:13px;line-height:1.45;background:#f8f6f1'};border-radius:10px;padding:10px;margin-bottom:8px">${esc(t)}</div>`).join('')}</div>
     ${a ? `<div class="aviso ok">Assinado por <b>${esc(a.nome)}</b>${a.cpf ? ', CPF ' + esc(a.cpf) : ''}, em ${new Date(a.assinadoEm).toLocaleString('pt-BR')}.<br>Código de verificação: ${esc(String(a.hash||'').slice(0,16))}</div>
       <div class="btns">${a.pdfUrl ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(a.pdfUrl)}">Abrir PDF no Drive</a>` : ''}${a.imgUrl ? `<a class="btn sec sm" target="_blank" rel="noopener" href="${esc(a.imgUrl)}">Assinatura no Drive</a>` : ''}</div>` : ''}
     <div class="g2" style="margin-top:10px">${[['CLIENTE', a?.img, p.cliente], ['VENDEDOR(A)', c?.assVendedor, c?.vendedor || p.vendedor]].map(([t, im, nm]) => `<div style="border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center"><div class="k">${t}</div>${im ? `<img src="${esc(im)}" alt="Assinatura" style="display:block;width:100%;height:70px;object-fit:contain">` : '<div class="mut" style="height:70px;display:flex;align-items:center;justify-content:center">aguardando</div>'}<div style="border-top:1px solid #333;font-size:12px;font-weight:700;padding-top:3px">${esc(String(nm||'').toUpperCase())}</div></div>`).join('')}</div>
