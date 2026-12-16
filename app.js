@@ -30,6 +30,7 @@ function load(){
   D.cfg.vendedores ||= ['Hugo','Fernando','Dennis'];
   D.cfg.loja ||= 'Rota Vestuário';
   D.cfg.avisos ??= 'Não trabalhamos com cheque, boleto ou conta para depósito.\nNão haverá segundo prazo.\nPagamento adiantado via Pix: enviar o comprovante para o telefone da loja.\nEm caso de viagem, deixe o dinheiro e os produtos com uma pessoa de confiança para o acerto na data combinada.';
+  D.cfg.avisosRev ??= 'As peças não vendidas devem ser devolvidas no acerto, sem uso e com etiqueta.\nPeça danificada ou não devolvida é cobrada como vendida.\nNão haverá segundo prazo.\nPagamento adiantado via Pix: enviar o comprovante para o telefone da loja.\nEm caso de viagem, deixe o dinheiro e as peças com uma pessoa de confiança para o acerto na data combinada.';
   D.cfg.pixChave = CONTA.pixChave; D.cfg.pixNome = CONTA.pixNome; D.cfg.pixCidade = CONTA.pixCidade;
   D.ipCob ||= {}; D.ipPag ||= {}; D.assin ||= {};
   D.seq ||= 0;
@@ -62,6 +63,8 @@ function abrirModal(html){ $('#mbox').innerHTML = html; $('#modal').classList.ad
 function fecharModal(){ $('#modal').classList.remove('on'); }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') fecharModal(); });
 
+// rodapé da nota: um texto para pedido de uso próprio (vendidos) e outro para revenda
+const avisosDe = p => String((p && p.tipo === 'revenda' ? D.cfg.avisosRev : D.cfg.avisos) || '');
 const semAtual = () => D.semanas.find(s => s.id === D.cfg.semana) || D.semanas[0];
 const nomeSem = id => (D.semanas.find(s => s.id === id) || {}).nome || '';
 function hdr(){
@@ -305,7 +308,7 @@ function roteiroHTML(){
     <li>Apresente-se: "Sou ${esc(D.cfg.vendedor || '…')}, da ${esc(D.cfg.loja)}."</li>
     <li>As peças ficam com a senhora agora e o acerto é no dia <b>${fmtData(venc)}</b>.</li>
     <li>${rev ? 'Revenda: do que a senhora vender, fica com <b>30% de comissão</b>. O que não vender, devolve no acerto.' : 'Pagando no dia do acerto, a senhora tem <b>30% de desconto</b> sobre o preço da tabela.'}</li>
-    <li>No dia do acerto pode devolver as peças que não quiser ficar.</li>
+    <li>${rev ? 'No dia do acerto, devolve as peças que não vender.' : 'É compra para uso próprio: <b>não tem devolução</b> das peças.'}</li>
     <li>Pagamento em dinheiro ou Pix (o QR Code vem no pedido). Não trabalhamos com cheque nem boleto.</li>
     <li>Não tem segundo prazo. Se for viajar, deixe o dinheiro e as peças com alguém de confiança.</li>
     <li>Pergunte: "A senhora entendeu e concorda?" e espere ela responder.</li></ol>`;
@@ -621,7 +624,7 @@ function telaAcerto(p){
   $('#pgOk').onclick = () => concluirAcerto(p);
   $('#pgCli').onclick = () => modalCliente(p);
   $('#pgTipo').onclick = e => { const t = e.target.dataset.t; if (!t || t === p.tipo) return; p.tipo = t; p.alterado = new Date().toISOString(); save(); telaAcerto(p); };
-  $('#pgDev').onclick = () => modalDevolucao(p);
+  $('#pgDev').onclick = () => modalDevolucao(p); if (!rev && !dev) $('#pgDev').style.display = 'none';  // uso próprio não tem devolução
   [$('#pgAdd'), $('#pgAdd2')].forEach(b => b && (b.onclick = () => modalPagamento(p)));
   document.querySelectorAll('#page [data-vc]').forEach(el => el.onclick = ev => { ev.preventDefault(); verComprovante(p.historico[+el.dataset.vc].comprovante, fecharModal); });
   document.querySelectorAll('#page [data-ac]').forEach(el => el.onclick = async ev => { ev.preventDefault(); const r = await escolherComprovante(p); if (r) { p.historico[+el.dataset.ac].comprovante = r; p.alterado = new Date().toISOString(); save(); telaAcerto(p); } });
@@ -771,7 +774,7 @@ function textoContrato(p){
       `3. PAGAMENTO. O pagamento é feito no acerto, em dinheiro, Pix ou cartão (link da InfinitePay em nome de ${CONTA.titular}). Não aceitamos cheque nem boleto. Se vender tudo, o valor a pagar é ${brl(p.aReceber)}.${p.entrada ? ` Já foi paga uma entrada de ${brl(p.entrada)}.` : ''}\n\n` +
       `4. RESPONSABILIDADE. As peças ficam sob a guarda e a responsabilidade da cliente até o acerto. Peça danificada, perdida ou não devolvida é considerada vendida e cobrada pelo preço de tabela, menos a comissão.\n\n`
     : `2. PAGAMENTO. A cliente paga no dia do acerto, ${fmtData(p.vencimento)}, com 30% de desconto sobre o preço de tabela: ${brl(p.aReceber)}.${p.entrada ? ` Já foi paga uma entrada de ${brl(p.entrada)}.` : ''} O pagamento é em dinheiro, Pix ou cartão (link da InfinitePay em nome de ${CONTA.titular}). Não aceitamos cheque nem boleto.\n\n` +
-      `3. DEVOLUÇÃO. No dia do acerto a cliente pode devolver as peças que não quiser ficar, sem uso e com etiqueta, e paga só pelas que ficar.\n\n` +
+      `3. SEM DEVOLUÇÃO. Esta é uma compra para uso próprio: as peças não podem ser devolvidas no acerto. A cliente paga o valor deste pedido.\n\n` +
       `4. RESPONSABILIDADE. Até o acerto, as peças ficam sob a responsabilidade da cliente. Peça danificada ou não devolvida é cobrada pelo valor deste contrato.\n\n`;
   return cab + corpo +
     `5. PRAZO. Não há segundo prazo. Em caso de viagem, a cliente deve deixar o pagamento e as peças com uma pessoa de confiança para o acerto na data combinada.\n\n` +
@@ -798,8 +801,8 @@ function notaTexto(p){
     cen('*** TOTAIS ***'), duas(`Bruto vendido (${p.itens.reduce((s,i)=>s+i.qtd,0)} itens)`, R(bruto)),
     duas(rev ? 'Comissão (30%)' : 'Desconto (30%)', '-' + R(r2(bruto - p.aReceber))), duas('LÍQUIDO A PAGAR', R(p.aReceber)),
     ...(p.entrada ? [duas('Entrada paga', R(p.entrada))] : []), hr,
-    qb(`Recebi as mercadorias acima e me comprometo a ${rev ? 'acertar as vendidas e devolver as não vendidas' : 'pagar ' + R(falta(p))} na data de retorno.`),
-    ...(D.cfg.avisos ? [hr, qb(D.cfg.avisos)] : [])].join('\n');
+    qb(`Recebi as mercadorias acima e me comprometo a ${rev ? 'acertar as vendidas e devolver as não vendidas' : 'pagar ' + R(falta(p))} na data de retorno.${rev ? '' : ' Compra para uso próprio, sem devolução das peças.'}`),
+    ...(avisosDe(p) ? [hr, qb(avisosDe(p))] : [])].join('\n');
 }
 const tokenNovo = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return [...a].map(x => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 56]).join(''); };
 function linkContrato(token){ return location.origin + location.pathname.replace(/[^/]*$/, '') + 'contrato.html#t=' + token + '&u=' + encodeURIComponent(D.cfg.nuvemUrl); }
@@ -1138,7 +1141,9 @@ $('#bCfg').addEventListener('click', () => {
     <p class="mut">Use o mesmo nome de rota da planilha. Ao começar uma rota nova, troque aqui.</p>
     <label>Nome da loja no pedido impresso</label><input id="cLoja" value="${esc(D.cfg.loja)}">
     <label>Telefone da loja no pedido (opcional)</label><input id="cFone" inputmode="tel" value="${esc(D.cfg.fone||'')}">
-    <label>Avisos no rodapé do pedido</label><textarea id="cAv" style="min-height:110px">${esc(D.cfg.avisos||'')}</textarea>
+    <label>Fechamento da nota · produtos vendidos (uso próprio)</label><textarea id="cAv" style="min-height:110px">${esc(D.cfg.avisos||'')}</textarea>
+    <label>Fechamento da nota · revenda</label><textarea id="cAvR" style="min-height:110px">${esc(D.cfg.avisosRev||'')}</textarea>
+    <p class="mut">Cada pedido sai com o texto do seu tipo, na nota impressa, no PDF e no contrato.</p>
     <h3>Pix</h3>
     <div class="aviso ok">🔒 Chave Pix da empresa (fixa, não dá para trocar pelo app)<br><b>${esc(CONTA.pixChave)}</b><br>Recebedor: ${esc(CONTA.titular)} · CNPJ ${esc(CONTA.cnpj)}</div>
     <div class="btns"><button class="btn" id="cOk">Salvar</button></div>
@@ -1159,7 +1164,7 @@ $('#bCfg').addEventListener('click', () => {
     <h3>Backup em arquivo</h3>
     <p class="mut">Gera um arquivo com tudo deste celular (para mandar pelo WhatsApp).</p>
     <div class="btns"><button class="btn sec" id="cSync">Exportar arquivo</button></div>`);
-  $('#cOk').onclick = () => { D.cfg.rota = $('#cR').value.trim() || 'Rota 1'; D.cfg.loja = $('#cLoja').value.trim() || 'Rota Vestuário'; D.cfg.fone = $('#cFone').value.trim(); D.cfg.avisos = $('#cAv').value.trim(); save(); hdr(); fecharModal(); toast('Salvo'); renderTudo(); };
+  $('#cOk').onclick = () => { D.cfg.rota = $('#cR').value.trim() || 'Rota 1'; D.cfg.loja = $('#cLoja').value.trim() || 'Rota Vestuário'; D.cfg.fone = $('#cFone').value.trim(); D.cfg.avisos = $('#cAv').value.trim(); D.cfg.avisosRev = $('#cAvR').value.trim(); save(); hdr(); fecharModal(); toast('Salvo'); renderTudo(); };
   $('#cImp').onclick = () => $('#fileIn').click();
   $('#cNovaSem').onclick = () => modalSemana();
   $('#cTeste').onclick = () => { criarTeste(); fecharModal(); irPara('cobranca'); };
@@ -1367,9 +1372,9 @@ function notaHTML(p, modo = 'pedido'){
     ${T(rev?'Comissão (30%):':'Desconto (30%):', '', brl(r2(bruto-p.aReceber)))}
     ${T('Líquido a pagar:', '', brl(p.aReceber), 'big')}
     ${acerto || pagos.length ? `<hr><div class="n-sec">*** PAGAMENTOS ***</div>${pagos.length ? pagos.map(h=>T(`${fmtData(h.data)} ${esc(h.forma||'')}`, '', brl(h.valor))).join('') : '<div class="n-c">nenhum pagamento</div>'}${p.acerto?.troco?T('Troco:','',brl(p.acerto.troco)):''}${T('Saldo devedor:','',brl(saldo),'big')}` : ''}
-    <hr><div class="n-av">${acerto ? (saldo<=0.009 ? 'Acerto quitado. Nada mais a pagar neste pedido.' : `Fica pendente ${brl(saldo)} para ${fmtData(vencAtual(p))}.`) : `Recebi as mercadorias acima e me comprometo a ${rev?'acertar as vendidas e devolver as não vendidas':'pagar '+brl(saldo)} na data de retorno.`}</div>
+    <hr><div class="n-av">${acerto ? (saldo<=0.009 ? 'Acerto quitado. Nada mais a pagar neste pedido.' : `Fica pendente ${brl(saldo)} para ${fmtData(vencAtual(p))}.`) : `Recebi as mercadorias acima e me comprometo a ${rev?'acertar as vendidas e devolver as não vendidas':'pagar '+brl(saldo)} na data de retorno.${rev ? '' : ' Compra para uso próprio, sem devolução das peças.'}`}</div>
     ${saldo > 0.009 && typeof qrcode !== 'undefined' ? `<hr><div class="n-sec">*** PAGUE COM PIX ***</div><img class="n-qr" src="${qrDataUrl(pixCodigo(saldo, p.numero||p.id.slice(-6)))}"><div class="n-c">Valor: ${brl(saldo)}</div><div class="n-c" style="font-size:11px;word-break:break-all">Chave: ${esc(CONTA.pixChave)}<br>Recebedor: ${esc(CONTA.titular)} · CNPJ ${esc(CONTA.cnpj)}</div>` : ''}
-    ${D.cfg.avisos?`<hr><div class="n-av">${esc(D.cfg.avisos)}${D.cfg.fone?'\nTelefone '+esc(D.cfg.fone):''}</div>`:''}
+    ${avisosDe(p)?`<hr><div class="n-av">${esc(avisosDe(p))}${D.cfg.fone?'\nTelefone '+esc(D.cfg.fone):''}</div>`:''}
     <div class="n-ass">Assinatura da cliente</div>
   </div>`;
 }
@@ -1445,9 +1450,9 @@ function viaHTML(p, via, modo){
       ${L('Saldo devedor', brl(falta(p)), 'b')}` : ''}
     <hr>
     ${acerto ? `<div class="av">${falta(p)<=0.009?'Acerto quitado. Nada mais a pagar neste pedido.':`Fica pendente ${brl(falta(p))} para ${fmtData(vencAtual(p))}.`}</div>`
-      : `<div class="av">Recebi as mercadorias acima e me comprometo a ${rev?'acertar as vendidas e devolver as não vendidas':'pagar '+brl(falta(p))} na data de retorno.</div>`}
+      : `<div class="av">Recebi as mercadorias acima e me comprometo a ${rev?'acertar as vendidas e devolver as não vendidas':'pagar '+brl(falta(p))} na data de retorno.${rev ? '' : ' Compra para uso próprio, sem devolução das peças.'}</div>`}
     ${temPix() && falta(p) > 0.009 && typeof qrcode !== 'undefined' ? `<hr><div class="t">*** PAGUE COM PIX ***</div><img class="qr" src="${qrDataUrl(pixCodigo(falta(p), p.numero||p.id.slice(-6)))}"><div class="c">Valor: ${brl(falta(p))}</div><div class="c" style="font-size:9px;word-break:break-all">Chave: ${esc(CONTA.pixChave)}</div><div class="c" style="font-size:9px">Recebedor: ${esc(CONTA.titular)}<br>CNPJ ${esc(CONTA.cnpj)} · confira antes de pagar</div>` : ''}
-    ${D.cfg.avisos?`<hr><div class="av">${esc(D.cfg.avisos)}${D.cfg.fone?'\nTelefone '+esc(D.cfg.fone):''}</div>`:''}
+    ${avisosDe(p)?`<hr><div class="av">${esc(avisosDe(p))}${D.cfg.fone?'\nTelefone '+esc(D.cfg.fone):''}</div>`:''}
     <div class="ass">${via==='empresa'?'Assinatura da cliente':'Assinatura do vendedor'}</div>
     <div class="c" style="margin-top:4px">— via ${via==='empresa'?'da loja':'da cliente'} —</div>
   </div>`;
