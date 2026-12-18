@@ -49,10 +49,14 @@ function marcarPendentes(){ const b = document.getElementById('bSync'); if (!b) 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 load();
 
+// produtos da rota: o arquivo estoque.json manda; quando a versão dele muda, o app troca o catálogo e a carga sozinho
 async function carregarCatalogoPadrao(){
-  if (D.catalogo.length) return;
-  try { const r = await fetch('estoque.json', {cache:'no-cache'}); const j = await r.json(); D.catalogo = j.produtos || []; save(); renderTudo(); }
-  catch(e){ /* offline sem catálogo ainda */ }
+  try {
+    const r = await fetch('estoque.json', {cache:'no-cache'}); const j = await r.json();
+    if (j.versao ? j.versao === D.catalogoVersao : D.catalogo.length) return;
+    D.catalogo = j.produtos || []; if (j.carga) D.carga = {...j.carga}; D.catalogoVersao = j.versao || '';
+    gravarLocal(); renderTudo(); if (j.versao) toast('Produtos da rota atualizados');
+  } catch(e){ /* offline: fica com o catálogo que já tem */ }
 }
 const prod = cod => D.catalogo.find(p => p.codigo === cod);
 
