@@ -127,7 +127,7 @@ function resumoMes(m){
 }
 
 /* ---------- telas ---------- */
-const ABAS = [['resumo','Resumo do mês'],['pedidos','Pedidos'],['produtos','Produtos e estoque'],['clientes','Clientes'],['vendedores','Vendedores'],['gastos','Gastos'],['caixa','Caixa dos vendedores'],['pix','Pix'],['contas','Contas a pagar'],['cobrancas','Cobranças'],['relatorio','Relatório']];
+const ABAS = [['resumo','Resumo do mês'],['pedidos','Pedidos'],['mapa','Mapa'],['produtos','Produtos e estoque'],['clientes','Clientes'],['vendedores','Vendedores'],['gastos','Gastos'],['caixa','Caixa dos vendedores'],['pix','Pix'],['contas','Contas a pagar'],['cobrancas','Cobranças'],['relatorio','Relatório']];
 function iniciar(){
   $('#app').innerHTML = `<header><h1>Rota Vestuário · Admin<small id="hAt">carregando…</small></h1>
       <select id="hMes"></select><button id="hRf">↻</button><button id="hSair">Sair</button></header>
@@ -147,7 +147,7 @@ function render(){
   $('#hAt').textContent = DB.atualizado ? `atualizado ${DB.atualizado.toLocaleTimeString('pt-BR').slice(0,5)}` : '';
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.a === aba));
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('on', s.id === 's-'+aba));
-  ({resumo:rResumo, pedidos:rPedidos, produtos:rProdutos, clientes:rClientes, vendedores:rVendedores, gastos:rGastos, caixa:rCaixa, pix:rPix, contas:rContas, cobrancas:rCobrancas, relatorio:rRelatorio})[aba]();
+  ({resumo:rResumo, pedidos:rPedidos, mapa:rMapa, produtos:rProdutos, clientes:rClientes, vendedores:rVendedores, gastos:rGastos, caixa:rCaixa, pix:rPix, contas:rContas, cobrancas:rCobrancas, relatorio:rRelatorio})[aba]();
 }
 const tabela = (cab, linhas, tot) => `<div class="scroll"><table><tr>${cab.map(c=>`<th class="${c.startsWith('$')?'n':''}">${c.replace(/^\$/,'')}</th>`).join('')}</tr>${linhas.join('')}${tot||''}</table></div>`;
 
@@ -337,6 +337,43 @@ function verPedido(p){
     ${(p.historico||[]).length?`<h4>Pagamentos</h4>`+tabela(['Data','Forma','Quem','$Valor'], p.historico.map(h=>`<tr><td>${fmtData(h.data)}</td><td>${esc(h.forma||'Dinheiro')}</td><td>${esc(h.por||p.vendedor)}</td><td class="n">${brl(h.valor)}</td></tr>`)):''}
     ${p.obs?`<p><b>Obs.:</b> ${esc(p.obs)}</p>`:''}${p.foto?.url?`<p><a href="${esc(p.foto.url)}" target="_blank">📷 Foto da cliente</a></p>`:''}${p.audio?.url?`<p><a href="${esc(p.audio.url)}" target="_blank">🎤 Áudio</a></p>`:''}
     <div class="btns">${tel?`<a class="btn sm" target="_blank" href="https://wa.me/55${tel.replace(/^55/,'')}">WhatsApp</a><a class="btn sec sm" href="tel:${tel}">Ligar</a>`:''}<a class="btn sec sm" target="_blank" href="${mapa}">Mapa</a><button class="btn sec sm" onclick="document.getElementById('modal').classList.remove('on')">Fechar</button></div>`);
+}
+
+
+/* ---------- mapa ---------- */
+let MAPA = null, CAM = null; const FM = {vend:'', per:'mes', st:''};
+function leaflet(){ if (window.L) return Promise.resolve(); return new Promise((ok, erro) => {
+  const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(c);
+  const s = document.createElement('script'); s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; s.onload = ok; s.onerror = erro; document.head.appendChild(s); }); }
+function rMapa(){
+  const sec = $('#s-mapa');
+  if (!sec.querySelector('#mDiv')) {
+    sec.innerHTML = `<h2>Mapa dos pedidos</h2><div class="card"><div class="kpis" style="margin:0"><select id="mV"></select><select id="mS"><option value="">Todos status</option><option value="aberto">Em aberto</option><option value="atrasado">Atrasados</option><option value="Pago">Pagos</option></select>
+      <select id="mP"><option value="mes">Só o mês escolhido</option><option value="tudo">Todos os meses</option></select></div><p class="mut" id="mInfo" style="margin:8px 0 0"></p></div>
+      <div id="mDiv" style="position:relative;z-index:0;height:65vh;border-radius:14px;overflow:hidden;background:#ddd"></div>
+      <p class="mut">🟡 pendente · 🔵 parcial · 🔴 atrasado/não pagou · 🟢 pago · ⚫ perda. Toque no ponto para ver o pedido.</p>`;
+    $('#mS').onchange = e => { FM.st = e.target.value; pontos(); }; $('#mP').onchange = e => { FM.per = e.target.value; pontos(); };
+    $('#mV').onchange = e => { FM.vend = e.target.value; pontos(); };
+  }
+  $('#mV').innerHTML = `<option value="">Todos vendedores</option>` + vendedores().map(v=>`<option ${v===FM.vend?'selected':''}>${esc(v)}</option>`).join('');
+  leaflet().then(() => {
+    if (!MAPA) { MAPA = L.map('mDiv').setView([-20.5,-54.6], 6); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(MAPA); CAM = L.layerGroup().addTo(MAPA); }
+    setTimeout(() => MAPA.invalidateSize(), 50); pontos();
+  }).catch(() => toast('Não consegui carregar o mapa'));
+}
+function pontos(){
+  if (!CAM) return; CAM.clearLayers(); const h = hoje();
+  const l = DB.pedidos.filter(p => (FM.per !== 'mes' || String(p.data).slice(0,7) === mes) && (!FM.vend || p.vendedor === FM.vend)
+    && (!FM.st || (FM.st === 'aberto' ? emAberto(p) : FM.st === 'atrasado' ? emAberto(p) && vencAtual(p) < h : p.status === FM.st)));
+  const com = l.filter(p => p.lat && p.lng), b = [];
+  com.forEach(p => { const atr = emAberto(p) && vencAtual(p) < h;
+    const cor = atr || p.status === 'Não pagou' ? '#c0392b' : ({'Pago':'#1f8a4c','Pagou parcial':'#2d6cdf','Perda':'#333'})[p.status] || '#e0a800';
+    const m = L.circleMarker([p.lat, p.lng], {radius:9, color:'#fff', weight:2, fillColor:cor, fillOpacity:.95}).addTo(CAM);
+    m.bindPopup(`<b>${esc(p.cliente)}</b><br>${esc(p.numero||'')} · ${esc(p.vendedor)}<br>${esc([p.bairro,p.cidade].filter(Boolean).join(' · '))}<br>Falta ${brl(falta(p))} · ${esc(p.status)}<br><a href="#" data-id="${esc(p.id)}">Ver pedido</a> · <a target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}">Rota</a>`);
+    b.push([p.lat, p.lng]); });
+  $('#mInfo').textContent = `${com.length} pedidos no mapa` + (l.length - com.length ? ` · ${l.length - com.length} sem localização` : '');
+  if (b.length) MAPA.fitBounds(b, {padding:[30,30], maxZoom:15});
+  $('#mDiv').onclick = e => { const a = e.target.closest('a[data-id]'); if (a) { e.preventDefault(); verPedido(DB.pedidos.find(p => p.id === a.dataset.id)); } };
 }
 
 /* ---------- produtos ---------- */
