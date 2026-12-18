@@ -1,5 +1,5 @@
-const V='rota-v25';
-const CORE=['./','index.html','app.js','impressora.js','manifest.webmanifest','estoque.json','icon-192.png','icon-512.png',
+const V='rota-v26';
+const CORE=['./','index.html','app.js','app-v26-1.js','app-v26-2.js','app-v26-2c.js','app-v26-2b.js','app-v26-3.js','impressora.js','manifest.webmanifest','estoque.json','icon-192.png','icon-512.png',
 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.allSettled(CORE.map(u=>c.add(u)))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V&&x!=='tiles').map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
