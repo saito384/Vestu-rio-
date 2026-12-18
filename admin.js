@@ -341,15 +341,15 @@ function verPedido(p){
 
 
 /* ---------- mapa ---------- */
-let MAPA = null, CAM = null; const FM = {vend:'', per:'mes', st:''};
+let MAPA = null, CAM = null; const FM = {vend:'', per:'tudo', st:''};
 function leaflet(){ if (window.L) return Promise.resolve(); return new Promise((ok, erro) => {
   const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(c);
   const s = document.createElement('script'); s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; s.onload = ok; s.onerror = erro; document.head.appendChild(s); }); }
 function rMapa(){
   const sec = $('#s-mapa');
   if (!sec.querySelector('#mDiv')) {
-    sec.innerHTML = `<h2>Mapa dos pedidos</h2><div class="card"><div class="kpis" style="margin:0"><select id="mV"></select><select id="mS"><option value="">Todos status</option><option value="aberto">Em aberto</option><option value="atrasado">Atrasados</option><option value="Pago">Pagos</option></select>
-      <select id="mP"><option value="mes">Só o mês escolhido</option><option value="tudo">Todos os meses</option></select></div><p class="mut" id="mInfo" style="margin:8px 0 0"></p></div>
+    sec.innerHTML = `<h2>Mapa geral dos pedidos</h2><div class="card"><div class="kpis" style="margin:0"><select id="mV"></select><select id="mS"><option value="">Todos status</option><option value="aberto">Em aberto</option><option value="atrasado">Atrasados</option><option value="Pago">Pagos</option></select>
+      <select id="mP"><option value="tudo">Mapa geral · todos os pedidos</option><option value="mes">Só o mês escolhido</option></select></div><p class="mut" id="mInfo" style="margin:8px 0 0"></p></div>
       <div id="mDiv" style="position:relative;z-index:0;height:65vh;border-radius:14px;overflow:hidden;background:#ddd"></div>
       <p class="mut">🟡 pendente · 🔵 parcial · 🔴 atrasado/não pagou · 🟢 pago · ⚫ perda. Toque no ponto para ver o pedido.</p>`;
     $('#mS').onchange = e => { FM.st = e.target.value; pontos(); }; $('#mP').onchange = e => { FM.per = e.target.value; pontos(); };
