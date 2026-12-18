@@ -1,3 +1,10 @@
+      else if ((d.alterado||'') > (D.semanas[k].alterado||'')) { D.semanas[k] = d; mudou++; }
+    }
+  }
+  return mudou;
+}
+async function sincNuvem(manual){
+  if (!nuvemOk() || sincronizando) return;
   if (!navigator.onLine) { marcarPendentes(); if (manual) toast('Sem internet: envio sozinho quando voltar o sinal.'); return; }
   sincronizando = true;
   try {
