@@ -38,5 +38,6 @@
 {"codigo":"PI10","nome":"No One","categoria":"Perfume importado","estoque":1,"preco":600},
 {"codigo":"PI11","nome":"Pink Eclipse","categoria":"Perfume importado","estoque":1,"preco":600},
 {"codigo":"PI12","nome":"Pink Secret","categoria":"Perfume importado","estoque":1,"preco":570},
-{"codigo":"PI13","nome":"Musamam","categoria":"Perfume importado","estoque":1,"preco":543}
-],"carga":{"TO01":10,"TO02":20,"TO03":50,"TO04":20,"LE01":10,"LE02":30,"LE03":10,"PA01":10,"PA02":10,"PA03":10,"PA04":6,"RE01":5,"RE02":5,"PE01":50,"PE02":30,"CA01":20,"BE01":10,"CA02":10,"CA03":10,"CA04":20,"CA05":20,"SH01":30,"CM01":30,"CM02":10,"CM03":10,"CM04":10,"CM05":10,"PI01":1,"PI02":1,"PI03":1,"PI04":1,"PI05":1,"PI06":1,"PI07":1,"PI08":1,"PI09":1,"PI10":1,"PI11":1,"PI12":1,"PI13":1}}
+{"codigo":"PI13","nome":"Musamam","categoria":"Perfume importado","estoque":1,"preco":543},
+{"codigo":"HI01","nome":"Creme hidratante Angel","categoria":"Cosmético","estoque":1,"preco":213}
+],"carga":{"TO01":10,"TO02":20,"TO03":50,"TO04":20,"LE01":10,"LE02":30,"LE03":10,"PA01":10,"PA02":10,"PA03":10,"PA04":6,"RE01":5,"RE02":5,"PE01":50,"PE02":30,"CA01":20,"BE01":10,"CA02":10,"CA03":10,"CA04":20,"CA05":20,"SH01":30,"CM01":30,"CM02":10,"CM03":10,"CM04":10,"CM05":10,"PI01":1,"PI02":1,"PI03":1,"PI04":1,"PI05":1,"PI06":1,"PI07":1,"PI08":1,"PI09":1,"PI10":1,"PI11":1,"PI12":1,"PI13":1,"HI01":1}}
