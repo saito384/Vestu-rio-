@@ -69,8 +69,9 @@ async function carregar(){
   const j = await api('GET', {desde:''});
   if (!j.ok) { if (j.erro === 'senha') { C.senha=''; salvarC(); telaLogin('Senha mudou. Entre de novo.'); } throw new Error(j.erro); }
   const excl = new Set(j.itens.filter(i => i.tipo === 'excluido').map(i => i.id));
-  const db = {pedidos:[], gastos:[], depositos:[], lancamentos:[], conferencias:{}, excl};
+  const db = {pedidos:[], apagados:[], gastos:[], depositos:[], lancamentos:[], conferencias:{}, excl};
   for (const it of j.itens) {
+    if (excl.has(it.id) && it.tipo === 'pedido' && it.dados && !it.dados.teste) { db.apagados.push(it.dados); continue; }
     if (excl.has(it.id) || !it.dados) continue;
     if (it.tipo === 'pedido' && !it.dados.teste) db.pedidos.push(it.dados);
     if (it.tipo === 'gasto' && !it.dados.teste) db.gastos.push(it.dados);
@@ -295,11 +296,11 @@ function rRelatorio(){
 
 /* ---------- pedidos ---------- */
 const semAc = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const F = {q:'', vend:'', st:'', tipo:'', per:'mes'};
+const F = {q:'', vend:'', st:'', tipo:'', per:'mes', ap:''};
 const COR = {'Pendente':'#c98a00','Pago':'#1f8a4c','Pagou parcial':'#2d6cdf','Não pagou':'#c0392b','Perda':'#555','Devolvido':'#8e44ad'};
 function filtrados(){
   const q = semAc(F.q), qd = F.q.replace(/\D/g,'');
-  return DB.pedidos.filter(p => (F.per !== 'mes' || String(p.data).slice(0,7) === mes) && (!F.vend || p.vendedor === F.vend) && (!F.st || p.status === F.st) && (!F.tipo || (p.tipo||'uso') === F.tipo)
+  return (F.ap ? DB.apagados : DB.pedidos).filter(p => (F.per !== 'mes' || String(p.data).slice(0,7) === mes) && (!F.vend || p.vendedor === F.vend) && (!F.st || p.status === F.st) && (!F.tipo || (p.tipo||'uso') === F.tipo)
     && (!q || semAc([p.numero,p.cliente,p.cidade,p.bairro,p.rota].join(' ')).includes(q) || (qd.length >= 3 && (String(p.cpf).replace(/\D/g,'').includes(qd) || String(p.telefone).replace(/\D/g,'').includes(qd)))))
     .sort((a,b) => String(b.criado||b.data).localeCompare(String(a.criado||a.data)));
 }
@@ -308,19 +309,19 @@ function rPedidos(){
   const sec = $('#s-pedidos');
   if (!sec.querySelector('#pQ')) sec.innerHTML = `<h2>Pedidos</h2><div class="card"><input id="pQ" placeholder="Buscar nº, cliente, CPF, telefone, cidade…">
     <div class="kpis" style="margin:8px 0 0"><select id="pV"></select><select id="pS"></select><select id="pT"><option value="">Uso e revenda</option><option value="uso">Uso próprio</option><option value="revenda">Revenda</option></select>
-    <select id="pP"><option value="mes">Só o mês escolhido</option><option value="tudo">Todos os meses</option></select></div></div><div id="pRes"></div>`;
+    <select id="pP"><option value="mes">Só o mês escolhido</option><option value="tudo">Todos os meses</option></select><select id="pA"><option value="">Pedidos ativos</option><option value="1">Pedidos apagados</option></select></div></div><div id="pRes"></div>`;
   $('#pV').innerHTML = `<option value="">Todos vendedores</option>` + vendedores().map(v=>`<option ${v===F.vend?'selected':''}>${esc(v)}</option>`).join('');
   $('#pS').innerHTML = `<option value="">Todos status</option>` + sts.map(v=>`<option ${v===F.st?'selected':''}>${esc(v)}</option>`).join('');
   $('#pQ').oninput = e => { F.q = e.target.value; lista(); };
   $('#pV').onchange = e => { F.vend = e.target.value; lista(); }; $('#pS').onchange = e => { F.st = e.target.value; lista(); };
-  $('#pT').onchange = e => { F.tipo = e.target.value; lista(); }; $('#pP').onchange = e => { F.per = e.target.value; lista(); };
+  $('#pT').onchange = e => { F.tipo = e.target.value; lista(); }; $('#pP').onchange = e => { F.per = e.target.value; lista(); }; $('#pA').onchange = e => { F.ap = e.target.value; lista(); };
   lista();
   function lista(){
     const l = filtrados();
     const tot = r2(l.reduce((s,p)=>s+(p.aReceber||0),0)), rec = r2(l.reduce((s,p)=>s+(p.recebido||0)+(p.recebido2||0),0));
     $('#pRes').innerHTML = `<div class="kpis"><div class="kpi"><span>Pedidos</span><b>${l.length}</b></div><div class="kpi"><span>Vendido</span><b>${brl(tot)}</b></div><div class="kpi"><span>Recebido</span><b>${brl(rec)}</b></div><div class="kpi"><span>Falta receber</span><b>${brl(r2(l.reduce((s,p)=>s+falta(p),0)))}</b></div></div>
-      <div class="card">${l.length ? tabela(['Nº','Data','Cliente','Vendedor','Status','$Total','$Falta'], l.slice(0,300).map(p=>`<tr data-id="${esc(p.id)}" style="cursor:pointer"><td><b>${esc(p.numero||'')}</b></td><td>${fmtData(p.data)}</td><td>${esc(p.cliente)}<div class="mut">${esc([p.bairro,p.cidade].filter(Boolean).join(' · '))}</div></td><td>${esc(p.vendedor)}</td><td><span class="pill" style="background:${COR[p.status]||'#888'}">${esc(p.status)}</span>${p.tipo==='revenda'?' <span class="pill" style="background:#2d6cdf">Revenda</span>':''}</td><td class="n">${brl(p.aReceber)}</td><td class="n">${brl(falta(p))}</td></tr>`)) + (l.length>300?'<p class="mut">Mostrando 300. Use a busca.</p>':'') : '<p class="mut">Nenhum pedido.</p>'}</div>`;
-    $('#pRes').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) verPedido(DB.pedidos.find(p=>p.id===tr.dataset.id)); };
+      <div class="card">${l.length ? tabela(['Nº','Data','Cliente','Vendedor','Status','$Total','$Falta'], l.slice(0,300).map(p=>`<tr data-id="${esc(p.id)}" style="cursor:pointer"><td><b>${esc(p.numero||'')}</b></td><td>${fmtData(p.data)}</td><td>${esc(p.cliente)}<div class="mut">${esc([p.bairro,p.cidade].filter(Boolean).join(' · '))}</div></td><td>${esc(p.vendedor)}</td><td><span class="pill" style="background:${COR[p.status]||'#888'}">${esc(p.status)}</span>${F.ap?' <span class="pill" style="background:#c0392b">Apagado</span>':''}${p.tipo==='revenda'?' <span class="pill" style="background:#2d6cdf">Revenda</span>':''}</td><td class="n">${brl(p.aReceber)}</td><td class="n">${brl(falta(p))}</td></tr>`)) + (l.length>300?'<p class="mut">Mostrando 300. Use a busca.</p>':'') : '<p class="mut">Nenhum pedido.</p>'}</div>`;
+    $('#pRes').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) verPedido((F.ap ? DB.apagados : DB.pedidos).find(p=>p.id===tr.dataset.id)); };
   }
 }
 function verPedido(p){
