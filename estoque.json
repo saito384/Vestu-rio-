@@ -1,44 +1,362 @@
-{"app":"rota-vestuario","tipo":"estoque","versao":"2026-12-18-rota1","gerado":"2026-12-18","produtos":[
-{"codigo":"TO01","nome":"Toalha banho Caricinha","categoria":"Banho","estoque":10,"preco":39.9},
-{"codigo":"TO02","nome":"Toalha banho Infantil","categoria":"Banho","estoque":20,"preco":49.9},
-{"codigo":"TO03","nome":"Toalha banho Esmeralda","categoria":"Banho","estoque":50,"preco":59.9},
-{"codigo":"TO04","nome":"Toalha banho Premium","categoria":"Banho","estoque":20,"preco":69.9},
-{"codigo":"LE01","nome":"Lençol Solteiro Veneza","categoria":"Cama","estoque":10,"preco":99.9},
-{"codigo":"LE02","nome":"Lençol Casal Veneza","categoria":"Cama","estoque":30,"preco":119.9},
-{"codigo":"LE03","nome":"Lençol King Veneza","categoria":"Cama","estoque":10,"preco":169.9},
-{"codigo":"PA01","nome":"Pano atoalhado","categoria":"Cozinha","estoque":10,"preco":24.9},
-{"codigo":"PA02","nome":"Pano atoalhado Luna","categoria":"Cozinha","estoque":10,"preco":19.9},
-{"codigo":"PA03","nome":"Pano Sarja","categoria":"Cozinha","estoque":10,"preco":8.9},
-{"codigo":"PA04","nome":"Pano Limpeza","categoria":"Cozinha","estoque":6,"preco":29.9},
-{"codigo":"RE01","nome":"Relógio Masculino","categoria":"Acessório","estoque":5,"preco":285},
-{"codigo":"RE02","nome":"Relógio Feminino","categoria":"Acessório","estoque":5,"preco":245},
-{"codigo":"PE01","nome":"Perfume Arabic","categoria":"Perfume","estoque":50,"preco":185},
-{"codigo":"PE02","nome":"Perfume","categoria":"Perfume","estoque":30,"preco":100},
-{"codigo":"CA01","nome":"Calça Masculina Premium","categoria":"Roupa","estoque":20,"preco":280},
-{"codigo":"BE01","nome":"Bermuda Premium","categoria":"Roupa","estoque":10,"preco":250},
-{"codigo":"CA02","nome":"Calça Masculina Tex","categoria":"Roupa","estoque":10,"preco":390},
-{"codigo":"CA03","nome":"Calça Feminina Tex","categoria":"Roupa","estoque":10,"preco":390},
-{"codigo":"CA04","nome":"Calça Cargo Premium","categoria":"Roupa","estoque":20,"preco":420},
-{"codigo":"CA05","nome":"Calça Fem Premium","categoria":"Roupa","estoque":20,"preco":420},
-{"codigo":"SH01","nome":"Short Fem. Premium","categoria":"Roupa","estoque":30,"preco":340},
-{"codigo":"CM01","nome":"Camiseta Gold Premium","categoria":"Roupa","estoque":30,"preco":160},
-{"codigo":"CM02","nome":"Camiseta Texturizada Premium","categoria":"Roupa","estoque":10,"preco":180},
-{"codigo":"CM03","nome":"Camiseta StreetWear","categoria":"Roupa","estoque":10,"preco":140},
-{"codigo":"CM04","nome":"Camiseta Grife Premium","categoria":"Roupa","estoque":10,"preco":160},
-{"codigo":"CM05","nome":"Camiseta 30.1 Premium","categoria":"Roupa","estoque":10,"preco":130},
-{"codigo":"PI01","nome":"Club de Nuit Urban","categoria":"Perfume importado","estoque":1,"preco":700},
-{"codigo":"PI02","nome":"Club de Nuit Iconic","categoria":"Perfume importado","estoque":1,"preco":700},
-{"codigo":"PI03","nome":"Club de Nuit Intense","categoria":"Perfume importado","estoque":1,"preco":700},
-{"codigo":"PI04","nome":"Loris Aqua","categoria":"Perfume importado","estoque":1,"preco":650},
-{"codigo":"PI05","nome":"Loris Istanbul","categoria":"Perfume importado","estoque":1,"preco":650},
-{"codigo":"PI06","nome":"Loris Hamdan","categoria":"Perfume importado","estoque":1,"preco":650},
-{"codigo":"PI07","nome":"Khamrah","categoria":"Perfume importado","estoque":1,"preco":570},
-{"codigo":"PI08","nome":"Couture","categoria":"Perfume importado","estoque":1,"preco":600},
-{"codigo":"PI09","nome":"Dubai Ski","categoria":"Perfume importado","estoque":1,"preco":600},
-{"codigo":"PI10","nome":"No One","categoria":"Perfume importado","estoque":1,"preco":600},
-{"codigo":"PI11","nome":"Pink Eclipse","categoria":"Perfume importado","estoque":1,"preco":600},
-{"codigo":"PI12","nome":"Pink Secret","categoria":"Perfume importado","estoque":1,"preco":570},
-{"codigo":"PI13","nome":"Musamam","categoria":"Perfume importado","estoque":1,"preco":543},
-{"codigo":"HI01","nome":"Creme hidratante Angel","categoria":"Cosmético","estoque":1,"preco":213},
-{"codigo":"BL01","nome":"Blusa Feminina","categoria":"Roupa","estoque":1,"preco":70}
-],"carga":{"TO01":10,"TO02":20,"TO03":50,"TO04":20,"LE01":10,"LE02":30,"LE03":10,"PA01":10,"PA02":10,"PA03":10,"PA04":6,"RE01":5,"RE02":5,"PE01":50,"PE02":30,"CA01":20,"BE01":10,"CA02":10,"CA03":10,"CA04":20,"CA05":20,"SH01":30,"CM01":30,"CM02":10,"CM03":10,"CM04":10,"CM05":10,"PI01":1,"PI02":1,"PI03":1,"PI04":1,"PI05":1,"PI06":1,"PI07":1,"PI08":1,"PI09":1,"PI10":1,"PI11":1,"PI12":1,"PI13":1,"HI01":1,"BL01":1}}
+{
+ "app": "rota-vestuario",
+ "tipo": "estoque",
+ "versao": "2026-12-18-rota2",
+ "gerado": "2026-12-18",
+ "produtos": [
+  {
+   "codigo": "TO01",
+   "nome": "Toalha banho Caricinha",
+   "categoria": "Banho",
+   "estoque": 10,
+   "preco": 39.9
+  },
+  {
+   "codigo": "TO02",
+   "nome": "Toalha banho Infantil",
+   "categoria": "Banho",
+   "estoque": 20,
+   "preco": 49.9
+  },
+  {
+   "codigo": "TO03",
+   "nome": "Toalha banho Esmeralda",
+   "categoria": "Banho",
+   "estoque": 50,
+   "preco": 59.9
+  },
+  {
+   "codigo": "TO04",
+   "nome": "Toalha banho Premium",
+   "categoria": "Banho",
+   "estoque": 20,
+   "preco": 69.9
+  },
+  {
+   "codigo": "LE01",
+   "nome": "Lençol Solteiro Veneza",
+   "categoria": "Cama",
+   "estoque": 10,
+   "preco": 99.9
+  },
+  {
+   "codigo": "LE02",
+   "nome": "Lençol Casal Veneza",
+   "categoria": "Cama",
+   "estoque": 30,
+   "preco": 119.9
+  },
+  {
+   "codigo": "LE03",
+   "nome": "Lençol King Veneza",
+   "categoria": "Cama",
+   "estoque": 10,
+   "preco": 169.9
+  },
+  {
+   "codigo": "PA01",
+   "nome": "Pano atoalhado",
+   "categoria": "Cozinha",
+   "estoque": 10,
+   "preco": 24.9
+  },
+  {
+   "codigo": "PA02",
+   "nome": "Pano atoalhado Luna",
+   "categoria": "Cozinha",
+   "estoque": 10,
+   "preco": 19.9
+  },
+  {
+   "codigo": "PA03",
+   "nome": "Pano Sarja",
+   "categoria": "Cozinha",
+   "estoque": 10,
+   "preco": 8.9
+  },
+  {
+   "codigo": "PA04",
+   "nome": "Pano Limpeza",
+   "categoria": "Cozinha",
+   "estoque": 6,
+   "preco": 29.9
+  },
+  {
+   "codigo": "RE01",
+   "nome": "Relógio Masculino",
+   "categoria": "Acessório",
+   "estoque": 5,
+   "preco": 285
+  },
+  {
+   "codigo": "RE02",
+   "nome": "Relógio Feminino",
+   "categoria": "Acessório",
+   "estoque": 5,
+   "preco": 245
+  },
+  {
+   "codigo": "PE01",
+   "nome": "Perfume Arabic",
+   "categoria": "Perfume",
+   "estoque": 50,
+   "preco": 185
+  },
+  {
+   "codigo": "PE02",
+   "nome": "Perfume",
+   "categoria": "Perfume",
+   "estoque": 30,
+   "preco": 100
+  },
+  {
+   "codigo": "CA01",
+   "nome": "Calça Masculina Premium",
+   "categoria": "Roupa",
+   "estoque": 20,
+   "preco": 280
+  },
+  {
+   "codigo": "BE01",
+   "nome": "Bermuda Premium",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 250
+  },
+  {
+   "codigo": "CA02",
+   "nome": "Calça Masculina Tex",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 390
+  },
+  {
+   "codigo": "CA03",
+   "nome": "Calça Feminina Tex",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 390
+  },
+  {
+   "codigo": "CA04",
+   "nome": "Calça Cargo Premium",
+   "categoria": "Roupa",
+   "estoque": 20,
+   "preco": 420
+  },
+  {
+   "codigo": "CA05",
+   "nome": "Calça Fem Premium",
+   "categoria": "Roupa",
+   "estoque": 20,
+   "preco": 420
+  },
+  {
+   "codigo": "SH01",
+   "nome": "Short Fem. Premium",
+   "categoria": "Roupa",
+   "estoque": 30,
+   "preco": 340
+  },
+  {
+   "codigo": "CM01",
+   "nome": "Camiseta Gold Premium",
+   "categoria": "Roupa",
+   "estoque": 30,
+   "preco": 160
+  },
+  {
+   "codigo": "CM02",
+   "nome": "Camiseta Texturizada Premium",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 180
+  },
+  {
+   "codigo": "CM03",
+   "nome": "Camiseta StreetWear",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 140
+  },
+  {
+   "codigo": "CM04",
+   "nome": "Camiseta Grife Premium",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 160
+  },
+  {
+   "codigo": "CM05",
+   "nome": "Camiseta 30.1 Premium",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 130
+  },
+  {
+   "codigo": "PI01",
+   "nome": "Club de Nuit Urban",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 700
+  },
+  {
+   "codigo": "PI02",
+   "nome": "Club de Nuit Iconic",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 700
+  },
+  {
+   "codigo": "PI03",
+   "nome": "Club de Nuit Intense",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 700
+  },
+  {
+   "codigo": "PI04",
+   "nome": "Loris Aqua",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 650
+  },
+  {
+   "codigo": "PI05",
+   "nome": "Loris Istanbul",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 650
+  },
+  {
+   "codigo": "PI06",
+   "nome": "Loris Hamdan",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 650
+  },
+  {
+   "codigo": "PI07",
+   "nome": "Khamrah",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 570
+  },
+  {
+   "codigo": "PI08",
+   "nome": "Couture",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 600
+  },
+  {
+   "codigo": "PI09",
+   "nome": "Dubai Ski",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 600
+  },
+  {
+   "codigo": "PI10",
+   "nome": "No One",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 600
+  },
+  {
+   "codigo": "PI11",
+   "nome": "Pink Eclipse",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 600
+  },
+  {
+   "codigo": "PI12",
+   "nome": "Pink Secret",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 570
+  },
+  {
+   "codigo": "PI13",
+   "nome": "Musamam",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 543
+  },
+  {
+   "codigo": "HI01",
+   "nome": "Creme hidratante Angel",
+   "categoria": "Cosmético",
+   "estoque": 1,
+   "preco": 213
+  },
+  {
+   "codigo": "BL01",
+   "nome": "Blusa Feminina",
+   "categoria": "Roupa",
+   "estoque": 1,
+   "preco": 70
+  },
+  {
+   "codigo": "MQ01",
+   "nome": "Macaquinho Premium",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 320
+  },
+  {
+   "codigo": "CR01",
+   "nome": "Crocs",
+   "categoria": "Calçado",
+   "estoque": 7,
+   "preco": 149.9
+  }
+ ],
+ "carga": {
+  "TO01": 10,
+  "TO02": 20,
+  "TO03": 50,
+  "TO04": 20,
+  "LE01": 10,
+  "LE02": 30,
+  "LE03": 10,
+  "PA01": 10,
+  "PA02": 10,
+  "PA03": 10,
+  "PA04": 6,
+  "RE01": 5,
+  "RE02": 5,
+  "PE01": 50,
+  "PE02": 30,
+  "CA01": 20,
+  "BE01": 10,
+  "CA02": 10,
+  "CA03": 10,
+  "CA04": 20,
+  "CA05": 20,
+  "SH01": 30,
+  "CM01": 30,
+  "CM02": 10,
+  "CM03": 10,
+  "CM04": 10,
+  "CM05": 10,
+  "PI01": 1,
+  "PI02": 1,
+  "PI03": 1,
+  "PI04": 1,
+  "PI05": 1,
+  "PI06": 1,
+  "PI07": 1,
+  "PI08": 1,
+  "PI09": 1,
+  "PI10": 1,
+  "PI11": 1,
+  "PI12": 1,
+  "PI13": 1,
+  "HI01": 1,
+  "BL01": 1,
+  "MQ01": 10,
+  "CR01": 7
+ }
+}
