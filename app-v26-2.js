@@ -1,6 +1,11 @@
   document.querySelectorAll('#page [data-vc]').forEach(el => el.onclick = ev => { ev.preventDefault(); verComprovante(p.historico[+el.dataset.vc].comprovante, fecharModal); });
   document.querySelectorAll('#page [data-ac]').forEach(el => el.onclick = async ev => { ev.preventDefault(); const r = await escolherComprovante(p); if (r) { p.historico[+el.dataset.ac].comprovante = r; p.alterado = new Date().toISOString(); save(); telaAcerto(p); } });
-  document.querySelectorAll('#page [data-ep]').forEach(el => el.onclick = () => { const k = +el.dataset.ep, h = p.historico[k]; if (!h || h.verificado || h.via) return;
+  if ($('#pgEdit')) $('#pgEdit').onclick = () => { const ed = p.historico.map((h,k)=>({h,k})).filter(x => x.h.valor > 0 && !x.h.verificado && !x.h.via);
+    if (ed.length === 1) return edPg(ed[0].k);
+    abrirModal(`<h3>Qual pagamento corrigir?</h3>${ed.map(({h,k}) => `<button class="btn sec full" data-epc="${k}" style="margin-bottom:8px;justify-content:space-between"><span>${ICF[h.forma]||'💵'} ${esc(h.forma||'Dinheiro')} · ${fmtData(h.data)}</span><b>${brl(h.valor)}</b></button>`).join('')}<div class="btns"><button class="btn sec full" id="epcX">Cancelar</button></div>`);
+    $('#epcX').onclick = fecharModal; document.querySelectorAll('#mbox [data-epc]').forEach(b => b.onclick = () => edPg(+b.dataset.epc)); };
+  document.querySelectorAll('#page [data-ep]').forEach(el => el.onclick = () => edPg(+el.dataset.ep));
+  function edPg(k){ const h = p.historico[k]; if (!h || h.verificado || h.via) return;
     const formas = ['Dinheiro','Pix','Cartão de débito','Cartão de crédito'];
     abrirModal(`<h3>Editar pagamento</h3><p class="mut">${fmtData(h.data)}${h.por ? ' · ' + esc(h.por) : ''} · ${esc(h.tipo || '')}</p>
       <label for="epF">Forma de pagamento</label><select id="epF">${formas.map(f => `<option ${f === (h.forma || 'Dinheiro') ? 'selected' : ''}>${f}</option>`).join('')}</select>
@@ -15,7 +20,7 @@
       recalcStatus(p); p.alterado = new Date().toISOString(); save(); fecharModal(); telaAcerto(p); toast('Pagamento corrigido'); };
     $('#epDel').onclick = () => { if (!confirm('Excluir este pagamento?')) return; aplica(0); h.valor = 0; h.excluido = true; h.editado = new Date().toISOString();
       recalcStatus(p); p.alterado = new Date().toISOString(); save(); fecharModal(); telaAcerto(p); toast('Pagamento excluído'); };
-  });
+  }
   $('#pgObs').onchange = e => { p.obs = e.target.value.trim(); p.alterado = new Date().toISOString(); save(); };
   $('#pgPrA').onclick = () => imprimir(p, 'acerto'); $('#pgWaA').onclick = () => enviarWhats(p, 'acerto'); $('#pgPr').onclick = () => imprimir(p); $('#pgVer').onclick = () => verNota(p); $('#pgWaP').onclick = () => enviarWhats(p, 'pedido');
   if ($('#pgNao')) $('#pgNao').onclick = () => modalNaoPagou(p);
