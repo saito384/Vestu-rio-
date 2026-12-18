@@ -256,14 +256,14 @@ async function buscarCep(manual){
 }
 $('#fAv').addEventListener('change', e => {
   const on = e.target.checked; $('#fAvF').style.display = on ? '' : 'none';
-  if (on) { if (!$('#fCpf').value.trim()) $('#fCpf').value = mascCpf('1111110000'); if (!$('#fCli').value.trim()) $('#fCli').value = 'Cliente à vista'; $('#fVenc').value = hoje(); }
-  else { if (soDig($('#fCpf').value) === '1111110000') $('#fCpf').value = ''; if ($('#fCli').value === 'Cliente à vista') $('#fCli').value = ''; $('#fVenc').value = semAtual().cobrar || somaDias(hoje(), PRAZO); }
+  if (on) { if (!$('#fCpf').value.trim()) $('#fCpf').value = mascCpf('00000000000'); if (!$('#fCli').value.trim()) $('#fCli').value = 'Cliente à vista'; $('#fVenc').value = hoje(); }
+  else { if (soDig($('#fCpf').value) === '00000000000') $('#fCpf').value = ''; if ($('#fCli').value === 'Cliente à vista') $('#fCli').value = ''; $('#fVenc').value = semAtual().cobrar || somaDias(hoje(), PRAZO); }
   $('#fCli').dispatchEvent(new Event('input'));
 });
 $('#fCpf').addEventListener('input', e => {
   e.target.value = mascCpf(e.target.value);
   const d = soDig(e.target.value);
-  if (d.length !== 11) { avisoCliente(null); return; }
+  if (d.length !== 11 || d === '00000000000') { avisoCliente(null); return; }
   const c = clientesConhecidos().find(x => soDig(x.ult.cpf) === d);
   if (c && !$('#fCli').value.trim()) { preencherCliente(c); toast('Cliente já cadastrada: dados preenchidos'); }
   else avisoCliente(c);
