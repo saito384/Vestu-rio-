@@ -126,7 +126,7 @@ function resumoMes(m){
 }
 
 /* ---------- telas ---------- */
-const ABAS = [['resumo','Resumo do mês'],['caixa','Caixa dos vendedores'],['pix','Pix'],['contas','Contas a pagar'],['cobrancas','Cobranças'],['relatorio','Relatório']];
+const ABAS = [['resumo','Resumo do mês'],['pedidos','Pedidos'],['produtos','Produtos e estoque'],['clientes','Clientes'],['vendedores','Vendedores'],['gastos','Gastos'],['caixa','Caixa dos vendedores'],['pix','Pix'],['contas','Contas a pagar'],['cobrancas','Cobranças'],['relatorio','Relatório']];
 function iniciar(){
   $('#app').innerHTML = `<header><h1>Rota Vestuário · Admin<small id="hAt">carregando…</small></h1>
       <select id="hMes"></select><button id="hRf">↻</button><button id="hSair">Sair</button></header>
@@ -146,7 +146,7 @@ function render(){
   $('#hAt').textContent = DB.atualizado ? `atualizado ${DB.atualizado.toLocaleTimeString('pt-BR').slice(0,5)}` : '';
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.a === aba));
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('on', s.id === 's-'+aba));
-  ({resumo:rResumo, caixa:rCaixa, pix:rPix, contas:rContas, cobrancas:rCobrancas, relatorio:rRelatorio})[aba]();
+  ({resumo:rResumo, pedidos:rPedidos, produtos:rProdutos, clientes:rClientes, vendedores:rVendedores, gastos:rGastos, caixa:rCaixa, pix:rPix, contas:rContas, cobrancas:rCobrancas, relatorio:rRelatorio})[aba]();
 }
 const tabela = (cab, linhas, tot) => `<div class="scroll"><table><tr>${cab.map(c=>`<th class="${c.startsWith('$')?'n':''}">${c.replace(/^\$/,'')}</th>`).join('')}</tr>${linhas.join('')}${tot||''}</table></div>`;
 
@@ -290,6 +290,99 @@ function rRelatorio(){
     const blob = new Blob(['﻿' + [cab.map(q).join(';'), ...ls].join('\n')], {type:'text/csv;charset=utf-8'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pedidos_${mes}.csv`; a.click();
   };
+}
+
+
+/* ---------- pedidos ---------- */
+const semAc = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const F = {q:'', vend:'', st:'', tipo:'', per:'mes'};
+const COR = {'Pendente':'#c98a00','Pago':'#1f8a4c','Pagou parcial':'#2d6cdf','Não pagou':'#c0392b','Perda':'#555','Devolvido':'#8e44ad'};
+function filtrados(){
+  const q = semAc(F.q), qd = F.q.replace(/\D/g,'');
+  return DB.pedidos.filter(p => (F.per !== 'mes' || String(p.data).slice(0,7) === mes) && (!F.vend || p.vendedor === F.vend) && (!F.st || p.status === F.st) && (!F.tipo || (p.tipo||'uso') === F.tipo)
+    && (!q || semAc([p.numero,p.cliente,p.cidade,p.bairro,p.rota].join(' ')).includes(q) || (qd.length >= 3 && (String(p.cpf).replace(/\D/g,'').includes(qd) || String(p.telefone).replace(/\D/g,'').includes(qd)))))
+    .sort((a,b) => String(b.criado||b.data).localeCompare(String(a.criado||a.data)));
+}
+function rPedidos(){
+  const sts = [...new Set(DB.pedidos.map(p=>p.status))].sort();
+  const sec = $('#s-pedidos');
+  if (!sec.querySelector('#pQ')) sec.innerHTML = `<h2>Pedidos</h2><div class="card"><input id="pQ" placeholder="Buscar nº, cliente, CPF, telefone, cidade…">
+    <div class="kpis" style="margin:8px 0 0"><select id="pV"></select><select id="pS"></select><select id="pT"><option value="">Uso e revenda</option><option value="uso">Uso próprio</option><option value="revenda">Revenda</option></select>
+    <select id="pP"><option value="mes">Só o mês escolhido</option><option value="tudo">Todos os meses</option></select></div></div><div id="pRes"></div>`;
+  $('#pV').innerHTML = `<option value="">Todos vendedores</option>` + vendedores().map(v=>`<option ${v===F.vend?'selected':''}>${esc(v)}</option>`).join('');
+  $('#pS').innerHTML = `<option value="">Todos status</option>` + sts.map(v=>`<option ${v===F.st?'selected':''}>${esc(v)}</option>`).join('');
+  $('#pQ').oninput = e => { F.q = e.target.value; lista(); };
+  $('#pV').onchange = e => { F.vend = e.target.value; lista(); }; $('#pS').onchange = e => { F.st = e.target.value; lista(); };
+  $('#pT').onchange = e => { F.tipo = e.target.value; lista(); }; $('#pP').onchange = e => { F.per = e.target.value; lista(); };
+  lista();
+  function lista(){
+    const l = filtrados();
+    const tot = r2(l.reduce((s,p)=>s+(p.aReceber||0),0)), rec = r2(l.reduce((s,p)=>s+(p.recebido||0)+(p.recebido2||0),0));
+    $('#pRes').innerHTML = `<div class="kpis"><div class="kpi"><span>Pedidos</span><b>${l.length}</b></div><div class="kpi"><span>Vendido</span><b>${brl(tot)}</b></div><div class="kpi"><span>Recebido</span><b>${brl(rec)}</b></div><div class="kpi"><span>Falta receber</span><b>${brl(r2(l.reduce((s,p)=>s+falta(p),0)))}</b></div></div>
+      <div class="card">${l.length ? tabela(['Nº','Data','Cliente','Vendedor','Status','$Total','$Falta'], l.slice(0,300).map(p=>`<tr data-id="${esc(p.id)}" style="cursor:pointer"><td><b>${esc(p.numero||'')}</b></td><td>${fmtData(p.data)}</td><td>${esc(p.cliente)}<div class="mut">${esc([p.bairro,p.cidade].filter(Boolean).join(' · '))}</div></td><td>${esc(p.vendedor)}</td><td><span class="pill" style="background:${COR[p.status]||'#888'}">${esc(p.status)}</span>${p.tipo==='revenda'?' <span class="pill" style="background:#2d6cdf">Revenda</span>':''}</td><td class="n">${brl(p.aReceber)}</td><td class="n">${brl(falta(p))}</td></tr>`)) + (l.length>300?'<p class="mut">Mostrando 300. Use a busca.</p>':'') : '<p class="mut">Nenhum pedido.</p>'}</div>`;
+    $('#pRes').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) verPedido(DB.pedidos.find(p=>p.id===tr.dataset.id)); };
+  }
+}
+function verPedido(p){
+  if (!p) return;
+  const tel = String(p.telefone||'').replace(/\D/g,'');
+  const mapa = p.lat ? `https://maps.google.com/?q=${p.lat},${p.lng}` : `https://maps.google.com/?q=${encodeURIComponent([p.endereco,p.bairro,p.cidade].filter(Boolean).join(', '))}`;
+  abrirModal(`<h3 style="margin-top:0">Pedido ${esc(p.numero||'')} <span class="pill" style="background:${COR[p.status]||'#888'}">${esc(p.status)}</span></h3>
+    <p><b>${esc(p.cliente)}</b>${p.cpf?` · CPF ${esc(p.cpf)}`:''}<br>${esc(p.telefone||'')}${(p.contatos||[]).map(c=>`<br><span class="mut">${esc(c.nome||c.tipo||'Contato')}: ${esc(c.numero)}</span>`).join('')}
+    <br>${esc([p.endereco,p.bairro,p.cidade].filter(Boolean).join(' · '))}${p.referencia?`<br><span class="mut">Ref.: ${esc(p.referencia)}</span>`:''}</p>
+    <p class="mut">${fmtData(p.data)} ${esc(p.hora||'')} · ${esc(p.vendedor)} · ${esc(p.rota||'')} · ${p.tipo==='revenda'?'Revenda':'Uso próprio'}${p.indicacao?` · Indicação: ${esc(p.indicacao)}`:''}</p>
+    ${tabela(['Produto','$Qtd','$Dev','$Preço'], p.itens.map(i=>`<tr><td>${esc(i.nome)}<div class="mut">${esc(i.codigo||'')}</div></td><td class="n">${i.qtd}</td><td class="n">${i.dev||0}</td><td class="n">${brl(i.preco)}</td></tr>`))}
+    <p>Tabela ${brl(p.totalTabela)} · <b>A pagar ${brl(p.aReceber)}</b><br>Entrada ${brl(p.entrada||0)} · Recebido ${brl((p.recebido||0)+(p.recebido2||0))} · <b>Falta ${brl(falta(p))}</b><br>Vencimento ${fmtData(p.vencimento)}${p.venc2?` · 2º venc. ${fmtData(p.venc2)}`:''}</p>
+    ${(p.historico||[]).length?`<h4>Pagamentos</h4>`+tabela(['Data','Forma','Quem','$Valor'], p.historico.map(h=>`<tr><td>${fmtData(h.data)}</td><td>${esc(h.forma||'Dinheiro')}</td><td>${esc(h.por||p.vendedor)}</td><td class="n">${brl(h.valor)}</td></tr>`)):''}
+    ${p.obs?`<p><b>Obs.:</b> ${esc(p.obs)}</p>`:''}${p.foto?.url?`<p><a href="${esc(p.foto.url)}" target="_blank">📷 Foto da cliente</a></p>`:''}${p.audio?.url?`<p><a href="${esc(p.audio.url)}" target="_blank">🎤 Áudio</a></p>`:''}
+    <div class="btns">${tel?`<a class="btn sm" target="_blank" href="https://wa.me/55${tel.replace(/^55/,'')}">WhatsApp</a><a class="btn sec sm" href="tel:${tel}">Ligar</a>`:''}<a class="btn sec sm" target="_blank" href="${mapa}">Mapa</a><button class="btn sec sm" onclick="document.getElementById('modal').classList.remove('on')">Fechar</button></div>`);
+}
+
+/* ---------- produtos ---------- */
+function rProdutos(){
+  const ped = DB.pedidos.filter(p => String(p.data).slice(0,7) === mes), vend = {}, todos = {};
+  const soma = (o, i) => { const k = i.codigo || i.nome; o[k] = o[k] || {nome:i.nome, q:0, v:0}; const q = i.qtd-(i.dev||0); o[k].q += q; o[k].v = r2(o[k].v + q*i.preco); };
+  ped.forEach(p => p.itens.forEach(i => soma(vend, i))); DB.pedidos.forEach(p => p.itens.forEach(i => soma(todos, i)));
+  const linhas = catalogo.map(c => { const t = todos[c.codigo]||{q:0}, m = vend[c.codigo]||{q:0,v:0}, carga = c.qtd ?? c.estoque ?? '';
+    return {c, t, m, carga}; });
+  let carga = {}; try { carga = JSON.parse(localStorage.getItem('rotaVestuario.v1'))?.carga || {}; } catch(e){}
+  fetch('estoque.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{ if (j.carga) { carga = j.carga; desenha(); } }).catch(()=>{});
+  const top = Object.values(vend).sort((a,b)=>b.q-a.q).slice(0,10);
+  function desenha(){
+    $('#s-produtos').innerHTML = `<h2>Produtos · ${nomeMes(mes)}</h2>
+      <div class="card"><h3 style="margin-top:0">Mais vendidos no mês</h3>${top.length?tabela(['Produto','$Peças','$Valor'], top.map(t=>`<tr><td>${esc(t.nome)}</td><td class="n">${t.q}</td><td class="n">${brl(t.v)}</td></tr>`)):'<p class="mut">Sem vendas no mês.</p>'}</div>
+      <div class="card"><h3 style="margin-top:0">Estoque da rota (carga − vendido em todos os pedidos)</h3>${tabela(['Cód.','Produto','$Preço','$Carga','$Vendido','$Sobra'], linhas.map(({c,t})=>{ const cg = carga[c.codigo]; const sob = cg==null?'':cg - t.q;
+        return `<tr${sob!==''&&sob<=0?' class="late"':''}><td>${esc(c.codigo)}</td><td>${esc(c.nome)}</td><td class="n">${brl(c.preco)}</td><td class="n">${cg??'–'}</td><td class="n">${t.q}</td><td class="n"><b>${sob===''?'–':sob}</b></td></tr>`; }))}
+      <p class="mut">"Vendido" soma todos os pedidos já enviados à nuvem, já descontando devoluções.</p></div>`;
+  }
+  desenha();
+}
+
+/* ---------- clientes ---------- */
+function rClientes(){
+  const m = {};
+  DB.pedidos.forEach(p => { const k = String(p.cpf||'').replace(/\D/g,'') || semAc(p.cliente); const c = m[k] = m[k] || {nome:p.cliente, tel:p.telefone, cid:p.cidade, n:0, tot:0, falta:0, atr:0, ult:''};
+    c.n++; c.tot = r2(c.tot + (p.aReceber||0)); c.falta = r2(c.falta + (emAberto(p)?falta(p):0)); if (emAberto(p) && vencAtual(p) < hoje()) c.atr++; if (p.data > c.ult) c.ult = p.data; });
+  const l = Object.values(m).sort((a,b)=>b.falta-a.falta || b.tot-a.tot);
+  $('#s-clientes').innerHTML = `<h2>Clientes (${l.length})</h2><div class="card"><input id="cQ" placeholder="Buscar cliente…"><div id="cRes"></div></div>`;
+  const d = q => $('#cRes').innerHTML = tabela(['Cliente','Cidade','$Pedidos','$Comprou','$Deve','Última'], l.filter(c=>!q||semAc(c.nome+' '+c.cid).includes(semAc(q))).slice(0,300).map(c=>`<tr${c.atr?' class="late"':''}><td><b>${esc(c.nome)}</b><div class="mut">${esc(c.tel||'')}</div></td><td>${esc(c.cid||'')}</td><td class="n">${c.n}</td><td class="n">${brl(c.tot)}</td><td class="n">${brl(c.falta)}</td><td>${fmtData(c.ult)}</td></tr>`));
+  d(''); $('#cQ').oninput = e => d(e.target.value);
+}
+
+/* ---------- vendedores ---------- */
+function rVendedores(){
+  const noMes = x => String(x||'').slice(0,7) === mes;
+  const l = vendedores().map(v => { const ped = DB.pedidos.filter(p => p.vendedor === v && noMes(p.data)); const pg = pagamentos().filter(x => x.quem === v && noMes(x.data));
+    return {v, n:ped.length, pecas: ped.reduce((s,p)=>s+p.itens.reduce((a,i)=>a+i.qtd-(i.dev||0),0),0), vend: r2(ped.reduce((s,p)=>s+(p.aReceber||0),0)), rec: r2(pg.reduce((s,x)=>s+x.valor,0)),
+      gas: r2(DB.gastos.filter(g => (g.pagoPor||g.vendedor) === v && noMes(g.data)).reduce((s,g)=>s+g.valor,0)), rev: ped.filter(p=>p.tipo==='revenda').length}; }).sort((a,b)=>b.vend-a.vend);
+  $('#s-vendedores').innerHTML = `<h2>Vendedores · ${nomeMes(mes)}</h2><div class="card">${tabela(['Vendedor','$Pedidos','$Revenda','$Peças','$Vendido','$Ticket médio','$Recebido','$Gastos'], l.map(x=>`<tr><td><b>${esc(x.v)}</b></td><td class="n">${x.n}</td><td class="n">${x.rev}</td><td class="n">${x.pecas}</td><td class="n">${brl(x.vend)}</td><td class="n">${brl(x.n?x.vend/x.n:0)}</td><td class="n">${brl(x.rec)}</td><td class="n">${brl(x.gas)}</td></tr>`),
+    `<tr class="tot"><td>Total</td><td class="n">${l.reduce((s,x)=>s+x.n,0)}</td><td class="n">${l.reduce((s,x)=>s+x.rev,0)}</td><td class="n">${l.reduce((s,x)=>s+x.pecas,0)}</td><td class="n">${brl(l.reduce((s,x)=>s+x.vend,0))}</td><td></td><td class="n">${brl(l.reduce((s,x)=>s+x.rec,0))}</td><td class="n">${brl(l.reduce((s,x)=>s+x.gas,0))}</td></tr>`)}</div>`;
+}
+
+/* ---------- gastos ---------- */
+function rGastos(){
+  const l = DB.gastos.filter(g => String(g.data).slice(0,7) === mes).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+  $('#s-gastos').innerHTML = `<h2>Gastos da rota · ${nomeMes(mes)}</h2><div class="card">${l.length?tabela(['Data','Categoria','Descrição','Quem','$Valor'], l.map(g=>`<tr><td>${fmtData(g.data)}</td><td>${esc(g.categoria||'')}</td><td>${esc(g.descricao||g.obs||'')}${g.foto?.url?` <a href="${esc(g.foto.url)}" target="_blank">📎</a>`:''}</td><td>${esc(g.pagoPor||g.vendedor||'')}</td><td class="n">${brl(g.valor)}</td></tr>`), `<tr class="tot"><td colspan="4">Total</td><td class="n">${brl(l.reduce((s,g)=>s+g.valor,0))}</td></tr>`):'<p class="mut">Nenhum gasto no mês.</p>'}</div>`;
 }
 
 /* ---------- início ---------- */
