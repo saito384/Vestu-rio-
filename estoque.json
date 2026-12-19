@@ -1,7 +1,7 @@
 {
  "app": "rota-vestuario",
  "tipo": "estoque",
- "versao": "2026-12-19-rota3",
+ "versao": "2026-12-19-rota4",
  "gerado": "2026-12-18",
  "produtos": [
   {
@@ -332,6 +332,20 @@
    "categoria": "Cama",
    "estoque": 2,
    "preco": 109.9
+  },
+  {
+   "codigo": "BD01",
+   "nome": "Body Premium",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 200
+  },
+  {
+   "codigo": "CM06",
+   "nome": "Camiseta Gola Polo Premium",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 200
   }
  ],
  "carga": {
@@ -381,6 +395,8 @@
   "CR01": 7,
   "MT01": 2,
   "MT02": 2,
-  "MT03": 2
+  "MT03": 2,
+  "BD01": 10,
+  "CM06": 10
  }
 }
