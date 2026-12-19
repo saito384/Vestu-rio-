@@ -1,7 +1,7 @@
 {
  "app": "rota-vestuario",
  "tipo": "estoque",
- "versao": "2026-12-18-rota2",
+ "versao": "2026-12-19-rota3",
  "gerado": "2026-12-18",
  "produtos": [
   {
@@ -311,6 +311,27 @@
    "categoria": "Calçado",
    "estoque": 7,
    "preco": 149.9
+  },
+  {
+   "codigo": "MT01",
+   "nome": "Manta para sofá – Avelã c/ Crua",
+   "categoria": "Cama",
+   "estoque": 2,
+   "preco": 109.9
+  },
+  {
+   "codigo": "MT02",
+   "nome": "Manta para sofá – Vermelha c/ Crua",
+   "categoria": "Cama",
+   "estoque": 2,
+   "preco": 109.9
+  },
+  {
+   "codigo": "MT03",
+   "nome": "Manta para sofá – Café c/ Crua",
+   "categoria": "Cama",
+   "estoque": 2,
+   "preco": 109.9
   }
  ],
  "carga": {
@@ -357,6 +378,9 @@
   "HI01": 1,
   "BL01": 1,
   "MQ01": 10,
-  "CR01": 7
+  "CR01": 7,
+  "MT01": 2,
+  "MT02": 2,
+  "MT03": 2
  }
 }
