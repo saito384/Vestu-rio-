@@ -420,7 +420,21 @@ function rVendedores(){
 /* ---------- gastos ---------- */
 function rGastos(){
   const l = DB.gastos.filter(g => String(g.data).slice(0,7) === mes).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
-  $('#s-gastos').innerHTML = `<h2>Gastos da rota · ${nomeMes(mes)}</h2><div class="card">${l.length?tabela(['Data','Categoria','Descrição','Quem','$Valor'], l.map(g=>`<tr><td>${fmtData(g.data)}</td><td>${esc(g.categoria||'')}</td><td>${esc(g.descricao||g.obs||'')}${g.foto?.url?` <a href="${esc(g.foto.url)}" target="_blank">📎</a>`:''}</td><td>${esc(g.pagoPor||g.vendedor||'')}</td><td class="n">${brl(g.valor)}</td></tr>`), `<tr class="tot"><td colspan="4">Total</td><td class="n">${brl(l.reduce((s,g)=>s+g.valor,0))}</td></tr>`):'<p class="mut">Nenhum gasto no mês.</p>'}</div>`;
+  const fid = u => (String(u||'').match(/[-\w]{25,}/) || [''])[0];
+  const thumb = (u, w) => fid(u) ? `https://drive.google.com/thumbnail?id=${fid(u)}&sz=w${w}` : u;
+  const comFoto = l.filter(g => g.comprovante?.url).length, semEnvio = l.filter(g => g.comprovante && !g.comprovante.url).length;
+  $('#s-gastos').innerHTML = `<h2>Gastos da rota · ${nomeMes(mes)}</h2>
+    <div class="kpis"><div class="kpi"><span>Gastos</span><b>${l.length}</b></div><div class="kpi"><span>Total</span><b>${brl(l.reduce((s,g)=>s+g.valor,0))}</b></div><div class="kpi"><span>Com foto</span><b>${comFoto}</b></div>${semEnvio?`<div class="kpi"><span>Foto enviando</span><b>${semEnvio}</b></div>`:''}</div>
+    ${l.length ? l.map(g => { const u = g.comprovante?.url;
+      return `<div class="card" style="display:flex;gap:12px;align-items:center;padding:12px">
+        ${u ? `<img src="${esc(thumb(u,200))}" data-gf="${esc(g.id)}" alt="Foto do gasto" style="width:72px;height:72px;object-fit:cover;border-radius:10px;cursor:pointer;flex:none;background:#eee" onerror="this.outerHTML='<a href=&quot;${esc(u)}&quot; target=&quot;_blank&quot; style=&quot;flex:none;width:72px;text-align:center&quot;>📷 Ver foto</a>'">`
+          : `<div style="width:72px;height:72px;border-radius:10px;background:#f1efe9;display:flex;align-items:center;justify-content:center;flex:none;font-size:11px;text-align:center;color:#888">${g.comprovante ? '⏳ foto enviando' : 'sem foto'}</div>`}
+        <div style="flex:1;min-width:0"><b>${esc(g.categoria||'Gasto')}</b> <span class="mut">${fmtData(g.data)}</span><div class="mut">${esc(g.descricao||g.obs||'')}</div><div class="mut">${esc(g.pagoPor||g.vendedor||'')}${g.rota?' · '+esc(g.rota):''}</div></div>
+        <b style="flex:none">${brl(g.valor)}</b></div>`; }).join('') : '<div class="card"><p class="mut">Nenhum gasto no mês.</p></div>'}`;
+  $('#s-gastos').onclick = e => { const im = e.target.closest('[data-gf]'); if (!im) return; const g = DB.gastos.find(x => x.id === im.dataset.gf), u = g.comprovante.url;
+    abrirModal(`<h3 style="margin-top:0">${esc(g.categoria||'Gasto')} · ${brl(g.valor)}</h3><p class="mut">${fmtData(g.data)} · ${esc(g.pagoPor||g.vendedor||'')}${g.descricao?' · '+esc(g.descricao):''}</p>
+      <img src="${esc(thumb(u,1200))}" alt="Foto do gasto" style="width:100%;border-radius:12px;background:#eee">
+      <div class="btns"><a class="btn sm" target="_blank" href="${esc(u)}">Abrir no Drive</a><button class="btn sec sm" onclick="document.getElementById('modal').classList.remove('on')">Fechar</button></div>`); };
 }
 
 /* ---------- início ---------- */
