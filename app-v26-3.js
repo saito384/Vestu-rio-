@@ -368,5 +368,27 @@ if (!D.cfg.vendedor) setTimeout(() => toast('Escolha o vendedor e a semana lá e
   med(); if (window.ResizeObserver) new ResizeObserver(med).observe(nav); addEventListener('resize', med); setTimeout(med, 800); })();
 $('#fObs').closest('.card').insertAdjacentHTML('afterend', '<div class="btns" style="margin:4px 0 16px"><button class="btn acc full" id="bSalvar2" style="min-height:56px;font-size:18px">✅ Salvar pedido</button></div>');
 $('#bSalvar2').onclick = () => $('#bSalvar').click();
+
+/* ---------- WhatsApp da cliente e conferência de CPF no pedido ---------- */
+function cpfValido(c){ const d = soDig(c); if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += +d[i] * (n + 1 - i); const r = s * 10 % 11; return r === 10 ? 0 : r; };
+  return dv(9) === +d[9] && dv(10) === +d[10]; }
+(() => {
+  const tel = $('#fTel'), cpf = $('#fCpf');
+  tel.insertAdjacentHTML('afterend', '<div class="btns" style="margin-top:6px"><a class="btn sm" id="fWa" target="_blank" rel="noopener" style="background:#25d366;display:none">💬 Mandar mensagem no WhatsApp</a></div>');
+  cpf.insertAdjacentHTML('afterend', '<div id="fCpfOk" style="font-size:14px;font-weight:700;margin-top:4px"></div>');
+  const atuWa = () => { const n = waNum(tel.value), a = $('#fWa'); if (soDig(tel.value).length < 10 || !n) { a.style.display = 'none'; return; }
+    const nome = ($('#fCli').value.trim().split(' ')[0]) || '';
+    const msg = `Olá${nome ? ', ' + nome : ''}! Aqui é ${D.cfg.vendedor || ''}, da ${D.cfg.loja || 'Rota Vestuário'}. Estou fazendo o seu pedido agora. Pode me confirmar se este é o seu WhatsApp?`;
+    a.href = `https://wa.me/${n}?text=${encodeURIComponent(msg)}`; a.style.display = ''; };
+  const atuCpf = () => { const d = soDig(cpf.value), el = $('#fCpfOk');
+    if (d.length < 11 || d === '00000000000') { el.textContent = ''; return; }
+    el.innerHTML = cpfValido(d) ? '<span style="color:var(--ok)">✅ CPF válido</span>' : '<span style="color:var(--bad)">❌ CPF inválido: confira os números</span>'; };
+  tel.addEventListener('input', atuWa); $('#fCli').addEventListener('input', atuWa);
+  cpf.addEventListener('input', atuCpf); cpf.addEventListener('change', atuCpf);
+  document.addEventListener('click', e => { if (!e.target.closest('#bSalvar')) return; const d = soDig(cpf.value);
+    if (d && d !== '00000000000' && !cpfValido(d)) { e.stopImmediatePropagation(); e.preventDefault(); toast('CPF inválido. Confira os números antes de salvar.'); cpf.focus(); } }, true);
+  setInterval(() => { atuWa(); atuCpf(); }, 1500);
+})();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
