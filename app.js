@@ -1,6 +1,6 @@
 /* Rota Vestuário – carrega o app em partes (offline pelo service worker) */
 (async () => {
-  const P = ["app-v26-1.js", "app-v26-2.js", "app-v26-2c.js", "app-v26-2b.js", "app-v26-3.js"];
+  const P = ["app-v27-a.js", "app-v27-b.js", "app-v27-c.js", "app-v27-d.js", "app-v26-2c.js", "app-v26-2b.js", "app-v26-3.js"];
   try {
     const t = await Promise.all(P.map(u => fetch(u, {cache:'no-cache'}).then(r => { if (!r.ok) throw new Error(u); return r.text(); })));
     (0, eval)(t.join('') + '\n//# sourceURL=app-completo.js');
