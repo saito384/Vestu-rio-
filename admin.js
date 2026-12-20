@@ -69,12 +69,13 @@ async function carregar(){
   const j = await api('GET', {desde:''});
   if (!j.ok) { if (j.erro === 'senha') { C.senha=''; salvarC(); telaLogin('Senha mudou. Entre de novo.'); } throw new Error(j.erro); }
   const excl = new Set(j.itens.filter(i => i.tipo === 'excluido').map(i => i.id));
-  const db = {pedidos:[], apagados:[], gastos:[], depositos:[], lancamentos:[], conferencias:{}, excl};
+  const db = {pedidos:[], apagados:[], semanas:[], gastos:[], depositos:[], lancamentos:[], conferencias:{}, excl};
   for (const it of j.itens) {
     if (excl.has(it.id) && it.tipo === 'pedido' && it.dados && !it.dados.teste) { db.apagados.push(it.dados); continue; }
     if (excl.has(it.id) || !it.dados) continue;
     if (it.tipo === 'pedido' && !it.dados.teste) db.pedidos.push(it.dados);
     if (it.tipo === 'gasto' && !it.dados.teste) db.gastos.push(it.dados);
+    if (it.tipo === 'semana') db.semanas.push(it.dados);
     if (it.tipo === 'deposito') db.depositos.push(it.dados);
     if (it.tipo === 'lancamento') db.lancamentos.push(it.dados);
     if (it.tipo === 'conferencia') db.conferencias[it.id] = it.dados;
@@ -127,7 +128,7 @@ function resumoMes(m){
 }
 
 /* ---------- telas ---------- */
-const ABAS = [['resumo','Resumo do mês'],['pedidos','Pedidos'],['mapa','Mapa'],['produtos','Produtos e estoque'],['clientes','Clientes'],['vendedores','Vendedores'],['gastos','Gastos'],['caixa','Caixa dos vendedores'],['pix','Pix'],['contas','Contas a pagar'],['cobrancas','Cobranças'],['relatorio','Relatório']];
+const ABAS = [['resumo','Resumo do mês'],['pedidos','Pedidos'],['semanas','Semanas'],['mapa','Mapa'],['produtos','Produtos e estoque'],['clientes','Clientes'],['vendedores','Vendedores'],['gastos','Gastos'],['caixa','Caixa dos vendedores'],['pix','Pix'],['contas','Contas a pagar'],['cobrancas','Cobranças'],['relatorio','Relatório']];
 function iniciar(){
   $('#app').innerHTML = `<header><h1>Rota Vestuário · Admin<small id="hAt">carregando…</small></h1>
       <select id="hMes"></select><button id="hRf">↻</button><button id="hSair">Sair</button></header>
@@ -147,7 +148,7 @@ function render(){
   $('#hAt').textContent = DB.atualizado ? `atualizado ${DB.atualizado.toLocaleTimeString('pt-BR').slice(0,5)}` : '';
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.a === aba));
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('on', s.id === 's-'+aba));
-  ({resumo:rResumo, pedidos:rPedidos, mapa:rMapa, produtos:rProdutos, clientes:rClientes, vendedores:rVendedores, gastos:rGastos, caixa:rCaixa, pix:rPix, contas:rContas, cobrancas:rCobrancas, relatorio:rRelatorio})[aba]();
+  ({resumo:rResumo, pedidos:rPedidos, semanas:rSemanas, mapa:rMapa, produtos:rProdutos, clientes:rClientes, vendedores:rVendedores, gastos:rGastos, caixa:rCaixa, pix:rPix, contas:rContas, cobrancas:rCobrancas, relatorio:rRelatorio})[aba]();
 }
 const tabela = (cab, linhas, tot) => `<div class="scroll"><table><tr>${cab.map(c=>`<th class="${c.startsWith('$')?'n':''}">${c.replace(/^\$/,'')}</th>`).join('')}</tr>${linhas.join('')}${tot||''}</table></div>`;
 
@@ -374,6 +375,42 @@ function pontos(){
   $('#mInfo').textContent = `${com.length} pedidos no mapa` + (l.length - com.length ? ` · ${l.length - com.length} sem localização` : '');
   if (b.length) MAPA.fitBounds(b, {padding:[30,30], maxZoom:15});
   $('#mDiv').onclick = e => { const a = e.target.closest('a[data-id]'); if (a) { e.preventDefault(); verPedido(DB.pedidos.find(p => p.id === a.dataset.id)); } };
+}
+
+
+/* ---------- semanas: dias de cada semana e juntar pedidos ---------- */
+function rSemanas(){
+  const sem = [...DB.semanas].sort((a,b) => String(a.inicio||a.cobrar).localeCompare(String(b.inicio||b.cobrar)));
+  const nome = id => (sem.find(s => s.id === id) || {}).nome || id || '—';
+  const grupos = {};   // semana -> data -> pedidos
+  DB.pedidos.forEach(p => { ((grupos[p.semana] ||= {})[p.data] ||= []).push(p); });
+  const ids = [...new Set([...sem.map(s=>s.id), ...Object.keys(grupos)])];
+  const opt = sel => sem.map(s => `<option value="${esc(s.id)}" ${s.id===sel?'selected':''}>${esc(s.nome)}${s.inicio?` · ${fmtData(s.inicio)} a ${fmtData(s.fim)}`:''} · cobrar ${fmtData(s.cobrar)}</option>`).join('');
+  $('#s-semanas').innerHTML = `<h2>Semanas</h2><p class="mut">Cada semana mostra os pedidos por dia. Para juntar um dia em outra semana, escolha a semana e toque em <b>Mover</b>. A data de cobrança dos pedidos sem pagamento muda junto.</p>` +
+    ids.map(id => { const s = sem.find(x => x.id === id) || {id, nome: nome(id)}, g = grupos[id] || {};
+      return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b style="font-size:17px">${esc(s.nome)}</b><div class="mut">${s.inicio?`${fmtData(s.inicio)} a ${fmtData(s.fim)}`:'dias ainda não definidos'} · cobrar ${fmtData(s.cobrar)}</div></div>${s.cobrar?`<button class="btn sec sm" data-se="${esc(id)}">Editar dias</button>`:''}</div>
+        ${Object.keys(g).sort().map(d => `<div class="item" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><div style="flex:1;min-width:140px"><b>${fmtData(d)}</b> · ${g[d].length} pedido${g[d].length>1?'s':''}<div class="mut">${esc([...new Set(g[d].map(p=>p.vendedor))].join(', '))} · ${brl(g[d].reduce((a,p)=>a+(p.aReceber||0),0))}</div></div>
+          <select data-ms="${esc(id)}|${d}" style="flex:1;min-width:160px">${opt(id)}</select><button class="btn sm" data-mv="${esc(id)}|${d}">Mover</button></div>`).join('') || '<p class="mut">Sem pedidos.</p>'}</div>`; }).join('');
+  $('#s-semanas').onclick = async e => {
+    const mv = e.target.closest('[data-mv]'), se = e.target.closest('[data-se]');
+    if (mv) { const [de, d] = mv.dataset.mv.split('|'), para = $(`[data-ms="${mv.dataset.mv}"]`).value; if (para === de) { toast('Escolha outra semana.'); return; }
+      const alvo = sem.find(s => s.id === para), ps = (grupos[de]||{})[d] || [], agora = new Date().toISOString();
+      if (!confirm(`Mover ${ps.length} pedido(s) de ${fmtData(d)} para a ${alvo.nome}?`)) return;
+      const itens = ps.map(p => { const n = {...p, semana: alvo.id, semanaNome: alvo.nome, alterado: agora}; if (!(p.historico||[]).some(h => h.valor > 0) && alvo.cobrar) n.vencimento = alvo.cobrar; return {tipo:'pedido', id:p.id, alterado:agora, dados:n}; });
+      mv.disabled = true; mv.textContent = 'Movendo…';
+      try { await gravar(itens); toast(`${itens.length} pedido(s) movidos para a ${alvo.nome}`); render(); } catch(err){ toast('Não consegui mover. Tente de novo.'); mv.disabled = false; mv.textContent = 'Mover'; }
+    }
+    if (se) { const s = sem.find(x => x.id === se.dataset.se);
+      abrirModal(`<h3 style="margin-top:0">Editar ${esc(s.nome)}</h3><label>Nome</label><input id="wN" value="${esc(s.nome)}">
+        <div class="kpis" style="margin:8px 0"><div><label>Primeiro dia</label><input id="wI" type="date" value="${esc(s.inicio||'')}"></div><div><label>Último dia</label><input id="wF" type="date" value="${esc(s.fim||'')}"></div></div>
+        <label>Data de cobrança</label><input id="wC" type="date" value="${esc(s.cobrar||'')}">
+        <div class="btns"><button class="btn sm" id="wOk">Salvar</button><button class="btn sec sm" onclick="document.getElementById('modal').classList.remove('on')">Cancelar</button></div>`);
+      $('#wOk').onclick = async () => { const inicio = $('#wI').value, fim = $('#wF').value, cobrar = $('#wC').value;
+        if (!inicio || !fim || fim < inicio || !cobrar) { toast('Confira os dias e a cobrança.'); return; }
+        const agora = new Date().toISOString(), d = {...s, nome: $('#wN').value.trim() || s.nome, inicio, fim, cobrar, alterado: agora};
+        try { await gravar([{tipo:'semana', id:s.id, alterado:agora, dados:d}]); $('#modal').classList.remove('on'); toast('Semana salva'); render(); } catch(err){ toast('Não consegui salvar.'); } };
+    }
+  };
 }
 
 /* ---------- produtos ---------- */
