@@ -380,7 +380,11 @@ function pontos(){
 
 /* ---------- semanas: dias de cada semana e juntar pedidos ---------- */
 function rSemanas(){
-  const sem = [...DB.semanas].sort((a,b) => String(a.inicio||a.cobrar).localeCompare(String(b.inicio||b.cobrar)));
+  // semanas salvas na nuvem + as que só aparecem nos pedidos (ex.: a semana padrão do app, que nunca foi salva)
+  const semMap = {}; DB.semanas.forEach(x => semMap[x.id] = {...x});
+  DB.pedidos.forEach(p => { if (!p.semana || semMap[p.semana]) return; const v = DB.pedidos.filter(q => q.semana === p.semana).map(q => q.vencimento).sort();
+    semMap[p.semana] = {id: p.semana, nome: p.semanaNome || p.semana, cobrar: v[Math.floor(v.length/2)] || '', soNosPedidos: true}; });
+  const sem = Object.values(semMap).sort((a,b) => String(a.inicio||a.cobrar).localeCompare(String(b.inicio||b.cobrar)));
   const nome = id => (sem.find(s => s.id === id) || {}).nome || id || '—';
   const grupos = {};   // semana -> data -> pedidos
   DB.pedidos.forEach(p => { ((grupos[p.semana] ||= {})[p.data] ||= []).push(p); });
