@@ -1,7 +1,7 @@
 {
  "app": "rota-vestuario",
  "tipo": "estoque",
- "versao": "2026-12-20-rota5",
+ "versao": "2026-12-20-rota6",
  "gerado": "2026-12-18",
  "produtos": [
   {
@@ -353,6 +353,20 @@
    "categoria": "Perfume importado",
    "estoque": 1,
    "preco": 600
+  },
+  {
+   "codigo": "MS01",
+   "nome": "Toalha de mesa natalina – Sinos Vinho",
+   "categoria": "Mesa",
+   "estoque": 4,
+   "preco": 94.9
+  },
+  {
+   "codigo": "MS02",
+   "nome": "Toalha de mesa natalina – Vila Encantada",
+   "categoria": "Mesa",
+   "estoque": 4,
+   "preco": 89.9
   }
  ],
  "carga": {
@@ -405,6 +419,8 @@
   "MT03": 2,
   "BD01": 10,
   "CM06": 10,
-  "PI14": 1
+  "PI14": 1,
+  "MS01": 4,
+  "MS02": 4
  }
 }
