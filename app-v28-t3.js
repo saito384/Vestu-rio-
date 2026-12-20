@@ -102,13 +102,15 @@ function renderInicio(){
   const h = hoje(), agora = new Date(), vend = D.cfg.vendedor;
   const dias = ['DOMINGO','SEGUNDA','TERÇA','QUARTA','QUINTA','SEXTA','SÁBADO'], mes = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
   const meus = D.pedidos.filter(p => !vend || p.vendedor === vend);
-  // semana do calendário (domingo a sábado)
-  const dom = somaDias(h, -agora.getDay());
-  const semDias = [...Array(7)].map((_,i) => somaDias(dom, i));
-  const porDia = semDias.map(d => meus.filter(p => p.data === d && p.status !== 'Devolveu').reduce((s,p)=>s+p.totalTabela,0));
-  const totSem = porDia.reduce((s,v)=>s+v,0), maxDia = Math.max(...porDia, 1);
-  const pecasSem = meus.filter(p => semDias.includes(p.data) && p.status !== 'Devolveu').reduce((s,p)=>s+p.itens.reduce((a,i)=>a+i.qtd-(i.dev||0),0),0);
-  const pedSem = meus.filter(p => semDias.includes(p.data)).length;
+  // semana de venda escolhida (os dias dela e os pedidos que estão nela)
+  const sd = semDatas(semAtual()), nDias = Math.min(14, Math.max(1, Math.round((new Date(sd.fim+'T12:00') - new Date(sd.ini+'T12:00'))/864e5) + 1));
+  const semDias = [...Array(nDias)].map((_,i) => somaDias(sd.ini, i));
+  const daSem = meus.filter(p => p.semana === semAtual().id && p.status !== 'Devolveu');
+  const porDia = semDias.map(d => daSem.filter(p => p.data === d).reduce((s,p)=>s+p.totalTabela,0));
+  const fora = daSem.filter(p => !semDias.includes(p.data)).reduce((s,p)=>s+p.totalTabela,0);
+  const totSem = daSem.reduce((s,p)=>s+p.totalTabela,0), maxDia = Math.max(...porDia, 1);
+  const pecasSem = daSem.reduce((s,p)=>s+p.itens.reduce((a,i)=>a+i.qtd-(i.dev||0),0),0);
+  const pedSem = meus.filter(p => p.semana === semAtual().id).length;
   // cobranças
   const abertos = meus.filter(emAberto);
   const hojeL = abertos.filter(p => vencAtual(p) === h);
@@ -126,8 +128,8 @@ function renderInicio(){
       <div class="av">${esc((vend||'?').charAt(0).toUpperCase())}</div></div>
     ${card('hoje', ICO.cal, 'Cobranças de hoje', hojeL.length ? `${hojeL.length} cliente(s) · ${brl(hojeL.reduce((s,p)=>s+falta(p),0))}` : 'Nada para cobrar hoje.')}
     <div class="hero"><div class="k">VENDIDO NA SEMANA <span>${esc(semAtual().nome.toUpperCase())}</span></div>
-      <div class="v">${brl(totSem)}</div><div class="s">${pedSem} pedido(s) · ${pecasSem} peça(s)${recebSem?` · recebido ${brl(recebSem)}`:''}</div>
-      <div class="bars">${porDia.map((v,i)=>`<div class="${semDias[i]===h?'hj':''}"><i style="height:${Math.max(6, Math.round(v/maxDia*64))}px"></i>${'DSTQQSS'[i]}</div>`).join('')}</div></div>
+      <div class="v">${brl(totSem)}</div><div class="s">${pedSem} pedido(s) · ${pecasSem} peça(s)${recebSem?` · recebido ${brl(recebSem)}`:''}<br>${fmtData(sd.ini)} a ${fmtData(sd.fim)}${fora?` · ${brl(fora)} de outros dias`:''}</div>
+      <div class="bars">${porDia.map((v,i)=>`<div class="${semDias[i]===h?'hj':''}"><i style="height:${Math.max(6, Math.round(v/maxDia*64))}px"></i>${'DSTQQSS'[new Date(semDias[i]+'T12:00').getDay()]}</div>`).join('')}</div></div>
     <div class="hCard"><span class="ic">${ICO.box}</span><span><b>Carga da rota</b><small>${lev ? `${lev-ven} de ${lev} peças sobrando` : 'Nenhuma carga marcada'}</small></span><button class="btnDark" data-go="estoque">Conferir</button></div>
     ${atras.length ? card('atrasados', ICO.alert, 'Cobranças atrasadas', `${atras.length} pedido(s) · ${brl(atras.reduce((s,p)=>s+falta(p),0))} em saldo`, 'alert') : ''}
     ${segunda.length ? card('segunda', ICO.alert, 'Pedidos para 2ª cobrança', `${segunda.length} pedido(s) · ${brl(segunda.reduce((s,p)=>s+falta(p),0))} em saldo`, 'alert') : ''}
