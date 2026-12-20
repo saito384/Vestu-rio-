@@ -390,5 +390,13 @@ function cpfValido(c){ const d = soDig(c); if (d.length !== 11 || /^(\d)\1{10}$/
     if (d && d !== '00000000000' && !cpfValido(d)) { e.stopImmediatePropagation(); e.preventDefault(); toast('CPF inválido. Confira os números antes de salvar.'); cpf.focus(); } }, true);
   setInterval(() => { atuWa(); atuCpf(); }, 1500);
 })();
+
+/* ---------- nas notinhas impressas o vendedor aparece só pelo número ---------- */
+const VEND_NOTA = {'hugo': 'Vendedor 01'};
+const vendNota = v => VEND_NOTA[String(v||'').trim().toLowerCase()] || v;
+{ const nt = notaTexto, nh = notaHTML, vh = viaHTML;
+  viaHTML = (p, ...r) => vh({...p, vendedor: vendNota(p.vendedor)}, ...r);
+  notaTexto = p => nt({...p, vendedor: vendNota(p.vendedor)});
+  notaHTML = (p, ...r) => nh({...p, vendedor: vendNota(p.vendedor)}, ...r); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
