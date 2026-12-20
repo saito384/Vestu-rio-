@@ -1,7 +1,7 @@
 {
  "app": "rota-vestuario",
  "tipo": "estoque",
- "versao": "2026-12-19-rota4",
+ "versao": "2026-12-20-rota5",
  "gerado": "2026-12-18",
  "produtos": [
   {
@@ -346,6 +346,13 @@
    "categoria": "Roupa",
    "estoque": 10,
    "preco": 200
+  },
+  {
+   "codigo": "PI14",
+   "nome": "Queen",
+   "categoria": "Perfume importado",
+   "estoque": 1,
+   "preco": 600
   }
  ],
  "carga": {
@@ -397,6 +404,7 @@
   "MT02": 2,
   "MT03": 2,
   "BD01": 10,
-  "CM06": 10
+  "CM06": 10,
+  "PI14": 1
  }
 }
