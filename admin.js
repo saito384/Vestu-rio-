@@ -337,7 +337,8 @@ function verPedido(p){
     <p>Tabela ${brl(p.totalTabela)} · <b>A pagar ${brl(p.aReceber)}</b><br>Entrada ${brl(p.entrada||0)} · Recebido ${brl((p.recebido||0)+(p.recebido2||0))} · <b>Falta ${brl(falta(p))}</b><br>Vencimento ${fmtData(p.vencimento)}${p.venc2?` · 2º venc. ${fmtData(p.venc2)}`:''}</p>
     ${(p.historico||[]).length?`<h4>Pagamentos</h4>`+tabela(['Data','Forma','Quem','$Valor'], p.historico.map(h=>`<tr><td>${fmtData(h.data)}</td><td>${esc(h.forma||'Dinheiro')}</td><td>${esc(h.por||p.vendedor)}</td><td class="n">${brl(h.valor)}</td></tr>`)):''}
     ${p.obs?`<p><b>Obs.:</b> ${esc(p.obs)}</p>`:''}${p.foto?.url?`<p><a href="${esc(p.foto.url)}" target="_blank">📷 Foto da cliente</a></p>`:''}${p.audio?.url?`<p><a href="${esc(p.audio.url)}" target="_blank">🎤 Áudio</a></p>`:''}
-    <div class="btns">${tel?`<a class="btn sm" target="_blank" href="https://wa.me/55${tel.replace(/^55/,'')}">WhatsApp</a><a class="btn sec sm" href="tel:${tel}">Ligar</a>`:''}<a class="btn sec sm" target="_blank" href="${mapa}">Mapa</a><button class="btn sec sm" onclick="document.getElementById('modal').classList.remove('on')">Fechar</button></div>`);
+    <div class="btns">${tel?`<a class="btn sm" target="_blank" href="https://wa.me/55${tel.replace(/^55/,'')}">WhatsApp</a><a class="btn sec sm" href="tel:${tel}">Ligar</a>`:''}<a class="btn sec sm" target="_blank" href="${mapa}">Mapa</a><button class="btn sm" id="vpEdCli" style="background:#2d6cdf">✏️ Editar dados da cliente</button><button class="btn sec sm" onclick="document.getElementById('modal').classList.remove('on')">Fechar</button></div>`);
+  $('#vpEdCli').onclick = () => editarCliente(p);
 }
 
 
@@ -440,12 +441,34 @@ function rProdutos(){
 /* ---------- clientes ---------- */
 function rClientes(){
   const m = {};
-  DB.pedidos.forEach(p => { const k = String(p.cpf||'').replace(/\D/g,'') || semAc(p.cliente); const c = m[k] = m[k] || {nome:p.cliente, tel:p.telefone, cid:p.cidade, n:0, tot:0, falta:0, atr:0, ult:''};
+  DB.pedidos.forEach(p => { const k = String(p.cpf||'').replace(/\D/g,'') || semAc(p.cliente); const c = m[k] = m[k] || {k, p, nome:p.cliente, tel:p.telefone, cid:p.cidade, n:0, tot:0, falta:0, atr:0, ult:''};
     c.n++; c.tot = r2(c.tot + (p.aReceber||0)); c.falta = r2(c.falta + (emAberto(p)?falta(p):0)); if (emAberto(p) && vencAtual(p) < hoje()) c.atr++; if (p.data > c.ult) c.ult = p.data; });
   const l = Object.values(m).sort((a,b)=>b.falta-a.falta || b.tot-a.tot);
   $('#s-clientes').innerHTML = `<h2>Clientes (${l.length})</h2><div class="card"><input id="cQ" placeholder="Buscar cliente…"><div id="cRes"></div></div>`;
-  const d = q => $('#cRes').innerHTML = tabela(['Cliente','Cidade','$Pedidos','$Comprou','$Deve','Última'], l.filter(c=>!q||semAc(c.nome+' '+c.cid).includes(semAc(q))).slice(0,300).map(c=>`<tr${c.atr?' class="late"':''}><td><b>${esc(c.nome)}</b><div class="mut">${esc(c.tel||'')}</div></td><td>${esc(c.cid||'')}</td><td class="n">${c.n}</td><td class="n">${brl(c.tot)}</td><td class="n">${brl(c.falta)}</td><td>${fmtData(c.ult)}</td></tr>`));
+  const d = q => $('#cRes').innerHTML = tabela(['Cliente','Cidade','$Pedidos','$Comprou','$Deve','Última'], l.filter(c=>!q||semAc(c.nome+' '+c.cid).includes(semAc(q))).slice(0,300).map(c=>`<tr data-ck="${esc(c.k)}" style="cursor:pointer"${c.atr?' class="late"':''}><td><b>${esc(c.nome)}</b> <span style="color:#2d6cdf">✏️</span><div class="mut">${esc(c.tel||'')}</div></td><td>${esc(c.cid||'')}</td><td class="n">${c.n}</td><td class="n">${brl(c.tot)}</td><td class="n">${brl(c.falta)}</td><td>${fmtData(c.ult)}</td></tr>`));
   d(''); $('#cQ').oninput = e => d(e.target.value);
+  $('#cRes').onclick = e => { const tr = e.target.closest('tr[data-ck]'); if (!tr) return; const c = l.find(x => x.k === tr.dataset.ck); if (c) editarCliente(c.p); };
+}
+
+/* ---------- editar dados da cliente (cadastro errado do vendedor) ---------- */
+function editarCliente(p){
+  const cpfD = String(p.cpf||'').replace(/\D/g,'');
+  const mesma = q => cpfD && cpfD !== '00000000000' ? String(q.cpf||'').replace(/\D/g,'') === cpfD : q.id === p.id;
+  const outros = DB.pedidos.filter(q => mesma(q));
+  const C = [['cliente','Nome'],['cpf','CPF'],['nascimento','Nascimento','date'],['telefone','WhatsApp / telefone'],['cidade','Cidade'],['bairro','Bairro'],['endereco','Endereço'],['referencia','Referência']];
+  abrirModal(`<h3 style="margin-top:0">Editar dados da cliente</h3>
+    ${C.map(([k,r,t]) => `<label for="ec_${k}">${r}</label><input id="ec_${k}" ${t?`type="${t}"`:''} value="${esc(p[k]||'')}">`).join('')}
+    ${outros.length > 1 ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="ecTodos" checked style="width:auto"> Corrigir nos ${outros.length} pedidos desta cliente (mesmo CPF)</label>` : ''}
+    <div class="btns"><button class="btn sm" id="ecOk">Salvar</button><button class="btn sec sm" onclick="document.getElementById('modal').classList.remove('on')">Cancelar</button></div>`);
+  $('#ecOk').onclick = async () => {
+    const novo = {}; C.forEach(([k]) => novo[k] = $('#ec_' + k).value.trim());
+    if (!novo.cliente) { toast('Coloque o nome da cliente.'); return; }
+    const alvo = $('#ecTodos')?.checked ? outros : [p], agora = new Date().toISOString();
+    const itens = alvo.map(q => ({tipo:'pedido', id:q.id, alterado:agora, dados:{...q, ...novo, alterado:agora, editadoAdmin:agora}}));
+    $('#ecOk').disabled = true; $('#ecOk').textContent = 'Salvando…';
+    try { await gravar(itens); $('#modal').classList.remove('on'); toast(itens.length > 1 ? `Dados corrigidos em ${itens.length} pedidos` : 'Dados da cliente corrigidos'); render(); }
+    catch(e){ toast('Não consegui salvar. Tente de novo.'); $('#ecOk').disabled = false; $('#ecOk').textContent = 'Salvar'; }
+  };
 }
 
 /* ---------- vendedores ---------- */
