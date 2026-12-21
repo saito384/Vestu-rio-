@@ -1,7 +1,7 @@
 {
  "app": "rota-vestuario",
  "tipo": "estoque",
- "versao": "2026-12-20-rota8",
+ "versao": "2026-12-20-rota9",
  "gerado": "2026-12-18",
  "produtos": [
   {
@@ -104,7 +104,7 @@
   },
   {
    "codigo": "PE02",
-   "nome": "Perfume Fernando (preço livre)",
+   "nome": "Perfume F (mercadoria do Fernando)",
    "categoria": "Perfume",
    "estoque": 30,
    "preco": 100
@@ -367,13 +367,6 @@
    "categoria": "Mesa",
    "estoque": 4,
    "preco": 89.9
-  },
-  {
-   "codigo": "PE03",
-   "nome": "Perfume Petra",
-   "categoria": "Perfume",
-   "estoque": 1,
-   "preco": 428.9
   }
  ],
  "carga": {
@@ -428,7 +421,6 @@
   "CM06": 10,
   "PI14": 1,
   "MS01": 4,
-  "MS02": 4,
-  "PE03": 1
+  "MS02": 4
  }
 }
