@@ -1,7 +1,7 @@
 {
  "app": "rota-vestuario",
  "tipo": "estoque",
- "versao": "2026-12-20-rota7",
+ "versao": "2026-12-20-rota8",
  "gerado": "2026-12-18",
  "produtos": [
   {
@@ -104,7 +104,7 @@
   },
   {
    "codigo": "PE02",
-   "nome": "Perfume",
+   "nome": "Perfume Fernando (preço livre)",
    "categoria": "Perfume",
    "estoque": 30,
    "preco": 100
