@@ -128,7 +128,7 @@ function resumoMes(m){
 }
 
 /* ---------- telas ---------- */
-const ABAS = [['resumo','Resumo do mês'],['pedidos','Pedidos'],['semanas','Semanas'],['mapa','Mapa'],['produtos','Produtos e estoque'],['clientes','Clientes'],['vendedores','Vendedores'],['gastos','Gastos'],['caixa','Caixa dos vendedores'],['pix','Pix'],['contas','Contas a pagar'],['cobrancas','Cobranças'],['relatorio','Relatório']];
+const ABAS = [['resumo','Resumo do mês'],['pedidos','Pedidos'],['revisao','Revisão'],['semanas','Semanas'],['mapa','Mapa'],['produtos','Produtos e estoque'],['clientes','Clientes'],['vendedores','Vendedores'],['gastos','Gastos'],['caixa','Caixa dos vendedores'],['pix','Pix'],['contas','Contas a pagar'],['cobrancas','Cobranças'],['relatorio','Relatório']];
 function iniciar(){
   $('#app').innerHTML = `<header><h1>Rota Vestuário · Admin<small id="hAt">carregando…</small></h1>
       <select id="hMes"></select><button id="hRf">↻</button><button id="hSair">Sair</button></header>
@@ -148,7 +148,7 @@ function render(){
   $('#hAt').textContent = DB.atualizado ? `atualizado ${DB.atualizado.toLocaleTimeString('pt-BR').slice(0,5)}` : '';
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.a === aba));
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('on', s.id === 's-'+aba));
-  ({resumo:rResumo, pedidos:rPedidos, semanas:rSemanas, mapa:rMapa, produtos:rProdutos, clientes:rClientes, vendedores:rVendedores, gastos:rGastos, caixa:rCaixa, pix:rPix, contas:rContas, cobrancas:rCobrancas, relatorio:rRelatorio})[aba]();
+  ({resumo:rResumo, pedidos:rPedidos, revisao:rRevisao, semanas:rSemanas, mapa:rMapa, produtos:rProdutos, clientes:rClientes, vendedores:rVendedores, gastos:rGastos, caixa:rCaixa, pix:rPix, contas:rContas, cobrancas:rCobrancas, relatorio:rRelatorio})[aba]();
 }
 const tabela = (cab, linhas, tot) => `<div class="scroll"><table><tr>${cab.map(c=>`<th class="${c.startsWith('$')?'n':''}">${c.replace(/^\$/,'')}</th>`).join('')}</tr>${linhas.join('')}${tot||''}</table></div>`;
 
@@ -416,6 +416,56 @@ function rSemanas(){
         try { await gravar([{tipo:'semana', id:s.id, alterado:agora, dados:d}]); $('#modal').classList.remove('on'); toast('Semana salva'); render(); } catch(err){ toast('Não consegui salvar.'); } };
     }
   };
+}
+
+
+/* ---------- revisão: confere se os pedidos e o vendido estão certos ---------- */
+function cpfOk(c){ const d = String(c||'').replace(/\D/g,''); if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += +d[i] * (n + 1 - i); const r = s * 10 % 11; return r === 10 ? 0 : r; }; return dv(9) === +d[9] && dv(10) === +d[10]; }
+function revisar(){
+  const P = [], nums = {}, carga = {};
+  const add = (p, grav, txt) => P.push({p, grav, txt});
+  DB.pedidos.forEach(p => { if (p.numero) (nums[p.numero] ||= []).push(p); });
+  for (const p of DB.pedidos) {
+    const its = p.itens || [];
+    if (!its.length) add(p, 'erro', 'Pedido sem produtos');
+    its.forEach(i => { if (!(i.preco > 0)) add(p, 'erro', `${i.nome}: sem preço`); if (!(i.qtd > 0)) add(p, 'erro', `${i.nome}: quantidade zero`); if ((i.dev||0) > i.qtd) add(p, 'erro', `${i.nome}: devolveu mais do que levou`); });
+    const tab = r2(its.reduce((s,i) => s + (i.qtd - (i.dev||0)) * i.preco, 0)), tab0 = r2(its.reduce((s,i) => s + i.qtd * i.preco, 0));
+    if (Math.abs(tab - (p.totalTabela||0)) > 0.02 && Math.abs(tab0 - (p.totalTabela||0)) > 0.02) add(p, 'erro', `Total da tabela ${brl(p.totalTabela)} não bate com os produtos (${brl(tab)})`);
+    const esp = r2(Math.max(0, (p.totalTabela||0) * 0.7 - (p.descExtra||0)));
+    if (Math.abs(esp - (p.aReceber||0)) > 0.02) add(p, 'aviso', `Valor a pagar ${brl(p.aReceber)}; com 30%${p.descExtra?' e o desconto do vendedor':''} daria ${brl(esp)}`);
+    const hist = r2((p.historico||[]).filter(h => !h.excluido).reduce((s,h) => s + (h.valor||0), 0)), rec = r2((p.recebido||0) + (p.recebido2||0));
+    if (Math.abs(hist - rec) > 0.02) add(p, 'erro', `Recebido ${brl(rec)}, mas os pagamentos lançados somam ${brl(hist)}`);
+    if (rec - (p.aReceber||0) > 0.02) add(p, 'aviso', `Pagou ${brl(rec - p.aReceber)} a mais do que devia`);
+    const f = falta(p);
+    if (/^Pago( |$)/.test(p.status||'') && f > 0.02) add(p, 'erro', `Status "${p.status}" mas ainda falta ${brl(f)}`);
+    if ((p.status === 'Pendente' || p.status === 'Pagou parcial') && f <= 0.009 && (p.aReceber||0) > 0) add(p, 'aviso', `Já está todo pago mas o status é "${p.status}"`);
+    if (!p.vencimento) add(p, 'erro', 'Sem data de cobrança');
+    if (!p.semana) add(p, 'aviso', 'Sem semana');
+    if (!p.vendedor) add(p, 'erro', 'Sem vendedor');
+    const cd = String(p.cpf||'').replace(/\D/g,'');
+    if (!cd) add(p, 'aviso', 'Sem CPF'); else if (cd !== '00000000000' && !cpfOk(cd)) add(p, 'aviso', `CPF inválido (${p.cpf})`);
+    if (!String(p.telefone||'').replace(/\D/g,'') && !p.avista) add(p, 'aviso', 'Sem telefone');
+    if (p.numero && nums[p.numero].length > 1) add(p, 'erro', `Número ${p.numero} repetido em ${nums[p.numero].length} pedidos`);
+    if (p.status !== 'Devolveu') its.forEach(i => { if (i.codigo) carga[i.codigo] = (carga[i.codigo]||0) + i.qtd - (i.dev||0); });
+  }
+  return {P, vendidoPorCod: carga};
+}
+function rRevisao(){
+  const {P, vendidoPorCod} = revisar(), L = DB.pedidos;
+  const tab = r2(L.reduce((s,p)=>s+(p.totalTabela||0),0)), liq = r2(L.reduce((s,p)=>s+(p.aReceber||0),0));
+  const rec = r2(L.reduce((s,p)=>s+(p.recebido||0)+(p.recebido2||0),0)), fal = r2(L.reduce((s,p)=>s+falta(p),0));
+  const porV = {}; L.forEach(p => { const v = porV[p.vendedor||'—'] ||= {n:0, tab:0, liq:0, rec:0, fal:0}; v.n++; v.tab = r2(v.tab+(p.totalTabela||0)); v.liq = r2(v.liq+(p.aReceber||0)); v.rec = r2(v.rec+(p.recebido||0)+(p.recebido2||0)); v.fal = r2(v.fal+falta(p)); });
+  const erros = P.filter(x => x.grav === 'erro'), avisos = P.filter(x => x.grav === 'aviso');
+  const linha = x => `<tr data-id="${esc(x.p.id)}" style="cursor:pointer"><td><b>${esc(x.p.numero||'')}</b><div class="mut">${esc(x.p.cliente||'')} · ${esc(x.p.vendedor||'')}</div></td><td>${x.grav==='erro'?'🔴':'🟡'} ${esc(x.txt)}</td></tr>`;
+  $('#s-revisao').innerHTML = `<h2>Revisão dos pedidos</h2>
+    <div class="kpis"><div class="kpi"><span>Pedidos</span><b>${L.length}</b></div><div class="kpi"><span>Vendido (tabela)</span><b>${brl(tab)}</b></div><div class="kpi"><span>Vendido com 30%</span><b>${brl(liq)}</b></div><div class="kpi"><span>Recebido</span><b>${brl(rec)}</b></div><div class="kpi"><span>A receber</span><b>${brl(fal)}</b></div></div>
+    <div class="card"><h3 style="margin-top:0">Conferência da conta</h3><p>${Math.abs(r2(liq - rec - fal)) <= 0.05 ? '✅ Vendido com 30% = recebido + a receber' : `⚠️ Vendido com 30% (${brl(liq)}) ≠ recebido + a receber (${brl(r2(rec+fal))}): diferença de ${brl(r2(liq-rec-fal))}, de pagamentos a mais`}</p>
+      ${tabela(['Vendedor','$Pedidos','$Tabela','$Com 30%','$Recebido','$A receber'], Object.entries(porV).map(([v,x])=>`<tr><td><b>${esc(v)}</b></td><td class="n">${x.n}</td><td class="n">${brl(x.tab)}</td><td class="n">${brl(x.liq)}</td><td class="n">${brl(x.rec)}</td><td class="n">${brl(x.fal)}</td></tr>`))}
+      <p class="mut">Na tela inicial do app, "Vendido na semana" mostra o valor de tabela (sem os 30%).</p></div>
+    <div class="card"><h3 style="margin-top:0">${erros.length ? `🔴 ${erros.length} problema(s) para corrigir` : '✅ Nenhum erro nos pedidos'}</h3>${erros.length ? tabela(['Pedido','Problema'], erros.map(linha)) : ''}</div>
+    <div class="card"><h3 style="margin-top:0">${avisos.length ? `🟡 ${avisos.length} aviso(s) para conferir` : '✅ Nenhum aviso'}</h3>${avisos.length ? tabela(['Pedido','Aviso'], avisos.slice(0,300).map(linha)) : ''}</div>`;
+  $('#s-revisao').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) verPedido(DB.pedidos.find(p => p.id === tr.dataset.id)); };
 }
 
 /* ---------- produtos ---------- */
