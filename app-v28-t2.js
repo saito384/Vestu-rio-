@@ -55,6 +55,14 @@ function aplicarRemoto(itens){
       const antes = D.pedidos.length + D.gastos.length;
       D.pedidos = D.pedidos.filter(p => p.id !== it.id); D.gastos = D.gastos.filter(g => g.id !== it.id);
       if (D.pedidos.length + D.gastos.length !== antes) mudou++;
+      // semana apagada no admin: some do celular e os pedidos dela vão para a semana do dia deles (ou a primeira)
+      if (D.semanas.some(s => s.id === it.id) && D.semanas.length > 1) {
+        D.semanas = D.semanas.filter(s => s.id !== it.id); mudou++;
+        const agoraS = new Date().toISOString();
+        D.pedidos.filter(p => p.semana === it.id).forEach(p => { const s = D.semanas.find(x => semDatas(x).ini <= p.data && semDatas(x).fim >= p.data) || D.semanas[0];
+          p.semana = s.id; p.semanaNome = s.nome; if (!(p.historico||[]).some(h => h.valor > 0)) p.vencimento = s.cobrar; p.alterado = agoraS; });
+        if (!D.semanas.some(s => s.id === D.cfg.semana)) { D.cfg.semana = D.semanas[0].id; semanaDoDia(false); }
+      }
       excl.add(it.id); (D.exclEnviados ||= []).includes(it.id) || D.exclEnviados.push(it.id);
     }
   }
