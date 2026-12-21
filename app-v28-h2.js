@@ -132,7 +132,7 @@ function editarPedido(p){
     <label for="eSem">Semana</label><select id="eSem">${D.semanas.map(s=>`<option value="${esc(s.id)}" ${s.id===p.semana?'selected':''}>${esc(s.nome)} · ${fmtData(semDatas(s).ini)} a ${fmtData(semDatas(s).fim)}</option>`).join('')}</select>
     <div class="g2"><div>${campo('eVenc','Data da cobrança',p.vencimento,'date')}</div><div><label for="eTipo">Tipo</label><select id="eTipo"><option value="uso" ${p.tipo!=='revenda'?'selected':''}>Uso próprio</option><option value="revenda" ${p.tipo==='revenda'?'selected':''}>Revenda</option></select></div></div>
     <h4 style="margin:14px 0 4px">Produtos</h4><div id="eIts"></div>
-    <input id="eBusca" placeholder="+ Adicionar produto (buscar)"><div class="results" id="eRes"></div>
+    <input id="edBusca" placeholder="+ Adicionar produto (buscar)"><div class="results" id="edRes"></div>
     <div class="tot"><span>Total tabela</span><b id="eTot"></b></div>
     <label for="eDesc">Desconto do vendedor (R$)</label><input id="eDesc" inputmode="decimal" value="${p.descExtra ? String(p.descExtra).replace('.',',') : ''}" placeholder="0,00">
     <div class="tot"><span>Valor a pagar</span><b id="ePag"></b></div>
@@ -149,11 +149,12 @@ function editarPedido(p){
     if (q != null) its[+q].qtd = Math.max(0, parseInt(e.target.value) || 0); if (pr != null) its[+pr].preco = num(e.target.value);
     const t = r2(its.reduce((s,i)=>s+i.qtd*i.preco,0)); $('#eTot').textContent = brl(t); $('#ePag').textContent = brl(r2(t*(1-DESC) - num($('#eDesc')?.value || '0'))); };
   $('#eIts').onclick = e => { const r = e.target.closest('[data-r]'); if (r) { its.splice(+r.dataset.r, 1); desenha(); } };
-  $('#eBusca').oninput = e => { const q = e.target.value.toLowerCase().trim();
-    $('#eRes').innerHTML = q ? D.catalogo.filter(c => c.nome.toLowerCase().includes(q) || c.codigo.toLowerCase().includes(q)).slice(0,8).map(c => `<div data-c="${esc(c.codigo)}"><span>${esc(c.nome)}</span><b>${brl(c.preco)}</b></div>`).join('') : ''; };
-  $('#eRes').onclick = e => { const d = e.target.closest('[data-c]'); if (!d) return; const c = D.catalogo.find(x => x.codigo === d.dataset.c);
+  const semAcE = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  $('#edBusca').oninput = e => { const q = semAcE(e.target.value).trim();
+    $('#edRes').innerHTML = q ? D.catalogo.filter(c => semAcE(c.nome).includes(q) || semAcE(c.codigo).includes(q)).slice(0,8).map(c => `<div data-c="${esc(c.codigo)}"><span>${esc(c.nome)}</span><b>${brl(c.preco)}</b></div>`).join('') : ''; };
+  $('#edRes').onclick = e => { const d = e.target.closest('[data-c]'); if (!d) return; const c = D.catalogo.find(x => x.codigo === d.dataset.c);
     const j = its.find(i => i.codigo === c.codigo); if (j) j.qtd++; else its.push({codigo:c.codigo, nome:c.nome, qtd:1, preco:c.preco});
-    $('#eBusca').value = ''; $('#eRes').innerHTML = ''; desenha(); };
+    $('#edBusca').value = ''; $('#edRes').innerHTML = ''; desenha(); };
   $('#eDesc').oninput = () => { const t = r2(its.reduce((s,i)=>s+i.qtd*i.preco,0)); $('#ePag').textContent = brl(r2(t*(1-DESC) - num($('#eDesc').value || '0'))); };
   $('#eSem').onchange = e => { const s = D.semanas.find(x => x.id === e.target.value); if (s && !p.historico.some(h=>h.valor>0)) $('#eVenc').value = s.cobrar; };
   $('#eX').onclick = fecharModal;
