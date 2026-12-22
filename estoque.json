@@ -1,7 +1,7 @@
 {
  "app": "rota-vestuario",
  "tipo": "estoque",
- "versao": "2027-praca2-1",
+ "versao": "2027-praca2-2",
  "gerado": "2026-12-18",
  "produtos": [
   {
@@ -87,6 +87,13 @@
    "categoria": "Roupa",
    "estoque": 50,
    "preco": 119.9
+  },
+  {
+   "codigo": "HI01",
+   "nome": "Creme Hidratante Angel (Isabelle La Belle, Baunilha 200 ml)",
+   "categoria": "Cosmético",
+   "estoque": 10,
+   "preco": 213
   },
   {
    "codigo": "CS01",
@@ -376,13 +383,6 @@
    "preco": 543
   },
   {
-   "codigo": "HI01",
-   "nome": "Creme hidratante Angel",
-   "categoria": "Cosmético",
-   "estoque": 0,
-   "preco": 213
-  },
-  {
    "codigo": "BL01",
    "nome": "Blusa Feminina",
    "categoria": "Roupa",
@@ -507,7 +507,7 @@
   "PI11": 0,
   "PI12": 0,
   "PI13": 0,
-  "HI01": 0,
+  "HI01": 10,
   "BL01": 0,
   "MQ01": 0,
   "MT01": 0,
