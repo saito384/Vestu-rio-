@@ -1,92 +1,365 @@
 {
  "app": "rota-vestuario",
  "tipo": "estoque",
- "versao": "2027-praca2-2",
+ "versao": "2027-praca2-3",
  "gerado": "2026-12-18",
  "produtos": [
   {
-   "codigo": "TO01",
-   "nome": "Toalha Banho Básica",
-   "categoria": "Banho",
-   "estoque": 9,
-   "preco": 39.9
+   "codigo": "CA05",
+   "nome": "Calça Feminina Premium",
+   "categoria": "Roupa",
+   "estoque": 44,
+   "preco": 440
   },
   {
-   "codigo": "TO02",
-   "nome": "Toalha Banho Infantil",
-   "categoria": "Banho",
-   "estoque": 18,
-   "preco": 49.9
+   "codigo": "CF01",
+   "nome": "Calça Fem S",
+   "categoria": "Roupa",
+   "estoque": 21,
+   "preco": 350
   },
   {
-   "codigo": "TO03",
-   "nome": "Toalha Banho 380g",
-   "categoria": "Banho",
-   "estoque": 39,
-   "preco": 59.9
-  },
-  {
-   "codigo": "TO04",
-   "nome": "Toalha Banho Premium 420g",
-   "categoria": "Banho",
-   "estoque": 27,
-   "preco": 69.9
-  },
-  {
-   "codigo": "MT04",
-   "nome": "Manta de Linho",
-   "categoria": "Cama",
-   "estoque": 4,
-   "preco": 109.9
-  },
-  {
-   "codigo": "PA01",
-   "nome": "Pano Atoalhado Premium",
-   "categoria": "Cozinha",
-   "estoque": 4,
-   "preco": 24.9
-  },
-  {
-   "codigo": "PA04",
-   "nome": "Kit Pano de Limpeza",
-   "categoria": "Cozinha",
-   "estoque": 6,
-   "preco": 39.9
-  },
-  {
-   "codigo": "LE01",
-   "nome": "Lençol Solteiro Veneza",
-   "categoria": "Cama",
+   "codigo": "CF02",
+   "nome": "Calça Fem C",
+   "categoria": "Roupa",
    "estoque": 7,
+   "preco": 400
+  },
+  {
+   "codigo": "SH01",
+   "nome": "Short Premium",
+   "categoria": "Roupa",
+   "estoque": 50,
+   "preco": 343
+  },
+  {
+   "codigo": "SH02",
+   "nome": "Short Fem. S",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 285
+  },
+  {
+   "codigo": "MQ02",
+   "nome": "Macaquinho Jeans",
+   "categoria": "Roupa",
+   "estoque": 3,
+   "preco": 315
+  },
+  {
+   "codigo": "VE01",
+   "nome": "Vestido",
+   "categoria": "Roupa",
+   "estoque": 3,
+   "preco": 200
+  },
+  {
+   "codigo": "CS01",
+   "nome": "Calça Cargo CS",
+   "categoria": "Roupa",
+   "estoque": 25,
+   "preco": 250
+  },
+  {
+   "codigo": "CS05",
+   "nome": "Calça Wide Leg CS",
+   "categoria": "Roupa",
+   "estoque": 21,
+   "preco": 230
+  },
+  {
+   "codigo": "CS16",
+   "nome": "Saia Curta / Secretária CS",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 170
+  },
+  {
+   "codigo": "CS11",
+   "nome": "Short Fem. Cargo CS",
+   "categoria": "Roupa",
+   "estoque": 15,
+   "preco": 180
+  },
+  {
+   "codigo": "CS14",
+   "nome": "Short Fem. CS",
+   "categoria": "Roupa",
+   "estoque": 15,
+   "preco": 170
+  },
+  {
+   "codigo": "CS13",
+   "nome": "Short Fem. Brilho CS",
+   "categoria": "Roupa",
+   "estoque": 20,
+   "preco": 150
+  },
+  {
+   "codigo": "CS20",
+   "nome": "Calça Juvenil Cargo Unissex",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 200
+  },
+  {
+   "codigo": "CS09",
+   "nome": "Bermuda Fem. Plus",
+   "categoria": "Roupa",
+   "estoque": 20,
+   "preco": 170
+  },
+  {
+   "codigo": "CS22",
+   "nome": "Calça Fem. Wide Leg Plus",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 260
+  },
+  {
+   "codigo": "TX01",
+   "nome": "Camisa Polo TXC",
+   "categoria": "Roupa",
+   "estoque": 8,
+   "preco": 200
+  },
+  {
+   "codigo": "TX02",
+   "nome": "Camisa Botão TXC",
+   "categoria": "Roupa",
+   "estoque": 14,
+   "preco": 260
+  },
+  {
+   "codigo": "CA03",
+   "nome": "Calça Feminina Texana",
+   "categoria": "Roupa",
+   "estoque": 12,
+   "preco": 410
+  },
+  {
+   "codigo": "CA02",
+   "nome": "Calça Masculina Texana",
+   "categoria": "Roupa",
+   "estoque": 9,
+   "preco": 410
+  },
+  {
+   "codigo": "IN01",
+   "nome": "Bermuda Infantil",
+   "categoria": "Roupa",
+   "estoque": 12,
+   "preco": 145
+  },
+  {
+   "codigo": "IN02",
+   "nome": "Calça Masc. Juvenil",
+   "categoria": "Roupa",
+   "estoque": 5,
+   "preco": 190
+  },
+  {
+   "codigo": "IN03",
+   "nome": "Calça Fem. Juvenil",
+   "categoria": "Roupa",
+   "estoque": 4,
+   "preco": 190
+  },
+  {
+   "codigo": "IN04",
+   "nome": "Calça Fem. Infantil",
+   "categoria": "Roupa",
+   "estoque": 4,
+   "preco": 160
+  },
+  {
+   "codigo": "IN05",
+   "nome": "Conjunto Inf. Jogador",
+   "categoria": "Roupa",
+   "estoque": 25,
+   "preco": 110
+  },
+  {
+   "codigo": "BE01",
+   "nome": "Bermuda Premium",
+   "categoria": "Roupa",
+   "estoque": 7,
+   "preco": 250
+  },
+  {
+   "codigo": "CA01",
+   "nome": "Calça Masc. Premium",
+   "categoria": "Roupa",
+   "estoque": 25,
+   "preco": 285
+  },
+  {
+   "codigo": "CM08",
+   "nome": "Camiseta Linho",
+   "categoria": "Roupa",
+   "estoque": 5,
+   "preco": 170
+  },
+  {
+   "codigo": "CM06",
+   "nome": "Camiseta Gola Polo",
+   "categoria": "Roupa",
+   "estoque": 6,
+   "preco": 180
+  },
+  {
+   "codigo": "CM09",
+   "nome": "Camiseta Adidas",
+   "categoria": "Roupa",
+   "estoque": 2,
+   "preco": 240
+  },
+  {
+   "codigo": "BL01",
+   "nome": "Blusa Feminina",
+   "categoria": "Roupa",
+   "estoque": 1,
+   "preco": 70
+  },
+  {
+   "codigo": "BE02",
+   "nome": "Bermuda Masc. Plus",
+   "categoria": "Roupa",
+   "estoque": 9,
+   "preco": 200
+  },
+  {
+   "codigo": "CA06",
+   "nome": "Calça Masc. Plus",
+   "categoria": "Roupa",
+   "estoque": 4,
+   "preco": 250
+  },
+  {
+   "codigo": "CM02",
+   "nome": "Camiseta Gold Texturizada",
+   "categoria": "Roupa",
+   "estoque": 6,
+   "preco": 180
+  },
+  {
+   "codigo": "CM01",
+   "nome": "Camiseta Gold 50.1",
+   "categoria": "Roupa",
+   "estoque": 10,
+   "preco": 160
+  },
+  {
+   "codigo": "CM07",
+   "nome": "Camiseta Peruana Marcas",
+   "categoria": "Roupa",
+   "estoque": 80,
+   "preco": 120
+  },
+  {
+   "codigo": "BN01",
+   "nome": "Boné",
+   "categoria": "Acessório",
+   "estoque": 14,
    "preco": 99.9
   },
   {
-   "codigo": "LE02",
-   "nome": "Lençol Casal Veneza",
-   "categoria": "Cama",
-   "estoque": 48,
-   "preco": 119.9
+   "codigo": "RE03",
+   "nome": "Relógio Masc. Plus",
+   "categoria": "Acessório",
+   "estoque": 5,
+   "preco": 385
   },
   {
-   "codigo": "LE03",
-   "nome": "Lençol King Veneza",
-   "categoria": "Cama",
-   "estoque": 3,
-   "preco": 169.9
+   "codigo": "RE01",
+   "nome": "Relógio Masc. Luxo",
+   "categoria": "Acessório",
+   "estoque": 7,
+   "preco": 343
+  },
+  {
+   "codigo": "RE02",
+   "nome": "Relógio Fem. Luxo",
+   "categoria": "Acessório",
+   "estoque": 9,
+   "preco": 271
   },
   {
    "codigo": "CR01",
    "nome": "Crocs",
    "categoria": "Calçado",
    "estoque": 7,
-   "preco": 159.9
+   "preco": 150
   },
   {
-   "codigo": "CM07",
-   "nome": "Camiseta Marcas",
-   "categoria": "Roupa",
-   "estoque": 50,
-   "preco": 119.9
+   "codigo": "TO01",
+   "nome": "Toalha Banho Básica",
+   "categoria": "Banho",
+   "estoque": 9,
+   "preco": 40
+  },
+  {
+   "codigo": "TO02",
+   "nome": "Toalha Banho Infantil",
+   "categoria": "Banho",
+   "estoque": 18,
+   "preco": 50
+  },
+  {
+   "codigo": "TO03",
+   "nome": "Toalha Banho 380g",
+   "categoria": "Banho",
+   "estoque": 39,
+   "preco": 60
+  },
+  {
+   "codigo": "TO04",
+   "nome": "Toalha Banho Premium 420g",
+   "categoria": "Banho",
+   "estoque": 27,
+   "preco": 70
+  },
+  {
+   "codigo": "MT04",
+   "nome": "Manta de Linho",
+   "categoria": "Cama",
+   "estoque": 4,
+   "preco": 110
+  },
+  {
+   "codigo": "PA01",
+   "nome": "Pano Atoalhado Premium",
+   "categoria": "Cozinha",
+   "estoque": 4,
+   "preco": 25
+  },
+  {
+   "codigo": "PA04",
+   "nome": "Kit Pano de Limpeza",
+   "categoria": "Cozinha",
+   "estoque": 6,
+   "preco": 40
+  },
+  {
+   "codigo": "LE01",
+   "nome": "Lençol Solteiro Veneza",
+   "categoria": "Cama",
+   "estoque": 7,
+   "preco": 100
+  },
+  {
+   "codigo": "LE02",
+   "nome": "Lençol Casal Veneza",
+   "categoria": "Cama",
+   "estoque": 48,
+   "preco": 120
+  },
+  {
+   "codigo": "LE03",
+   "nome": "Lençol King Veneza",
+   "categoria": "Cama",
+   "estoque": 3,
+   "preco": 170
   },
   {
    "codigo": "HI01",
@@ -96,74 +369,11 @@
    "preco": 213
   },
   {
-   "codigo": "CS01",
-   "nome": "Calça Cargo Carla Star",
-   "categoria": "Roupa",
-   "estoque": 25,
-   "preco": 254.9
-  },
-  {
-   "codigo": "CS05",
-   "nome": "Calça Wide Leg Carla Star",
-   "categoria": "Roupa",
-   "estoque": 21,
-   "preco": 229.9
-  },
-  {
-   "codigo": "CS16",
-   "nome": "Saia Curta Carla Star",
-   "categoria": "Roupa",
-   "estoque": 5,
-   "preco": 154.9
-  },
-  {
    "codigo": "CS17",
    "nome": "Saia Secretária Carla Star",
    "categoria": "Roupa",
-   "estoque": 5,
+   "estoque": 0,
    "preco": 154.9
-  },
-  {
-   "codigo": "CS11",
-   "nome": "Short Feminino Cargo Carla Star",
-   "categoria": "Roupa",
-   "estoque": 15,
-   "preco": 179.9
-  },
-  {
-   "codigo": "CS14",
-   "nome": "Short Feminino Carla Star",
-   "categoria": "Roupa",
-   "estoque": 15,
-   "preco": 154.9
-  },
-  {
-   "codigo": "CS13",
-   "nome": "Short Feira e Brilho Carla Star",
-   "categoria": "Roupa",
-   "estoque": 20,
-   "preco": 179.9
-  },
-  {
-   "codigo": "CS20",
-   "nome": "Calça Juvenil Cargo Unissex Carla Star",
-   "categoria": "Roupa",
-   "estoque": 10,
-   "preco": 204.9
-  },
-  {
-   "codigo": "CS09",
-   "nome": "Bermuda Feminina Plus Carla Star",
-   "categoria": "Roupa",
-   "estoque": 20,
-   "preco": 154.9
-  },
-  {
-   "codigo": "CS22",
-   "nome": "Calça Feminina Cargo Plus Carla Star",
-   "categoria": "Roupa",
-   "estoque": 10,
-   "preco": 279.9
   },
   {
    "codigo": "PA02",
@@ -180,20 +390,6 @@
    "preco": 8.9
   },
   {
-   "codigo": "RE01",
-   "nome": "Relógio Masculino",
-   "categoria": "Acessório",
-   "estoque": 0,
-   "preco": 285
-  },
-  {
-   "codigo": "RE02",
-   "nome": "Relógio Feminino",
-   "categoria": "Acessório",
-   "estoque": 0,
-   "preco": 245
-  },
-  {
    "codigo": "PE01",
    "nome": "Perfume Arabic",
    "categoria": "Perfume",
@@ -208,67 +404,11 @@
    "preco": 100
   },
   {
-   "codigo": "CA01",
-   "nome": "Calça Masculina Premium",
-   "categoria": "Roupa",
-   "estoque": 0,
-   "preco": 280
-  },
-  {
-   "codigo": "BE01",
-   "nome": "Bermuda Premium",
-   "categoria": "Roupa",
-   "estoque": 0,
-   "preco": 250
-  },
-  {
-   "codigo": "CA02",
-   "nome": "Calça Masculina Tex",
-   "categoria": "Roupa",
-   "estoque": 0,
-   "preco": 390
-  },
-  {
-   "codigo": "CA03",
-   "nome": "Calça Feminina Tex",
-   "categoria": "Roupa",
-   "estoque": 0,
-   "preco": 390
-  },
-  {
    "codigo": "CA04",
    "nome": "Calça Cargo Premium",
    "categoria": "Roupa",
    "estoque": 0,
    "preco": 420
-  },
-  {
-   "codigo": "CA05",
-   "nome": "Calça Fem Premium",
-   "categoria": "Roupa",
-   "estoque": 0,
-   "preco": 420
-  },
-  {
-   "codigo": "SH01",
-   "nome": "Short Fem. Premium",
-   "categoria": "Roupa",
-   "estoque": 0,
-   "preco": 340
-  },
-  {
-   "codigo": "CM01",
-   "nome": "Camiseta Gold Premium",
-   "categoria": "Roupa",
-   "estoque": 0,
-   "preco": 160
-  },
-  {
-   "codigo": "CM02",
-   "nome": "Camiseta Texturizada Premium",
-   "categoria": "Roupa",
-   "estoque": 0,
-   "preco": 180
   },
   {
    "codigo": "CM03",
@@ -383,13 +523,6 @@
    "preco": 543
   },
   {
-   "codigo": "BL01",
-   "nome": "Blusa Feminina",
-   "categoria": "Roupa",
-   "estoque": 0,
-   "preco": 70
-  },
-  {
    "codigo": "MQ01",
    "nome": "Macaquinho Premium",
    "categoria": "Roupa",
@@ -425,13 +558,6 @@
    "preco": 200
   },
   {
-   "codigo": "CM06",
-   "nome": "Camiseta Gola Polo Premium",
-   "categoria": "Roupa",
-   "estoque": 0,
-   "preco": 200
-  },
-  {
    "codigo": "PI14",
    "nome": "Queen",
    "categoria": "Perfume importado",
@@ -454,6 +580,47 @@
   }
  ],
  "carga": {
+  "CA05": 44,
+  "CF01": 21,
+  "CF02": 7,
+  "SH01": 50,
+  "SH02": 10,
+  "MQ02": 3,
+  "VE01": 3,
+  "CS01": 25,
+  "CS05": 21,
+  "CS16": 10,
+  "CS11": 15,
+  "CS14": 15,
+  "CS13": 20,
+  "CS20": 10,
+  "CS09": 20,
+  "CS22": 10,
+  "TX01": 8,
+  "TX02": 14,
+  "CA03": 12,
+  "CA02": 9,
+  "IN01": 12,
+  "IN02": 5,
+  "IN03": 4,
+  "IN04": 4,
+  "IN05": 25,
+  "BE01": 7,
+  "CA01": 25,
+  "CM08": 5,
+  "CM06": 6,
+  "CM09": 2,
+  "BL01": 1,
+  "BE02": 9,
+  "CA06": 4,
+  "CM02": 6,
+  "CM01": 10,
+  "CM07": 80,
+  "BN01": 14,
+  "RE03": 5,
+  "RE01": 7,
+  "RE02": 9,
+  "CR01": 7,
   "TO01": 9,
   "TO02": 18,
   "TO03": 39,
@@ -464,33 +631,13 @@
   "LE01": 7,
   "LE02": 48,
   "LE03": 3,
-  "CR01": 7,
-  "CM07": 50,
-  "CS01": 25,
-  "CS05": 21,
-  "CS16": 5,
-  "CS17": 5,
-  "CS11": 15,
-  "CS14": 15,
-  "CS13": 20,
-  "CS20": 10,
-  "CS09": 20,
-  "CS22": 10,
+  "HI01": 10,
+  "CS17": 0,
   "PA02": 0,
   "PA03": 0,
-  "RE01": 0,
-  "RE02": 0,
   "PE01": 0,
   "PE02": 0,
-  "CA01": 0,
-  "BE01": 0,
-  "CA02": 0,
-  "CA03": 0,
   "CA04": 0,
-  "CA05": 0,
-  "SH01": 0,
-  "CM01": 0,
-  "CM02": 0,
   "CM03": 0,
   "CM04": 0,
   "CM05": 0,
@@ -507,14 +654,11 @@
   "PI11": 0,
   "PI12": 0,
   "PI13": 0,
-  "HI01": 10,
-  "BL01": 0,
   "MQ01": 0,
   "MT01": 0,
   "MT02": 0,
   "MT03": 0,
   "BD01": 0,
-  "CM06": 0,
   "PI14": 0,
   "MS01": 0,
   "MS02": 0
