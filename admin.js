@@ -391,13 +391,28 @@ function rSemanas(){
   DB.pedidos.forEach(p => { ((grupos[p.semana] ||= {})[p.data] ||= []).push(p); });
   const ids = [...new Set([...sem.map(s=>s.id), ...Object.keys(grupos)])];
   const opt = sel => sem.map(s => `<option value="${esc(s.id)}" ${s.id===sel?'selected':''}>${esc(s.nome)}${s.inicio?` · ${fmtData(s.inicio)} a ${fmtData(s.fim)}`:''} · cobrar ${fmtData(s.cobrar)}</option>`).join('');
-  $('#s-semanas').innerHTML = `<h2>Semanas</h2><p class="mut">Cada semana mostra os pedidos por dia. Para juntar um dia em outra semana, escolha a semana e toque em <b>Mover</b>. A data de cobrança dos pedidos sem pagamento muda junto.</p>` +
+  const ultS = sem.filter(x => !x.soNosPedidos).slice(-1)[0] || sem.slice(-1)[0];
+  $('#s-semanas').innerHTML = `<h2>Semanas</h2><div class="btns" style="margin:0 0 10px"><button class="btn sm" id="wNova">+ Nova semana</button></div>`
+    + `<p class="mut">Cada semana mostra os pedidos por dia. Para juntar um dia em outra semana, escolha a semana e toque em <b>Mover</b>. A data de cobrança dos pedidos sem pagamento muda junto.</p>` +
     ids.map(id => { const s = sem.find(x => x.id === id) || {id, nome: nome(id)}, g = grupos[id] || {};
       return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b style="font-size:17px">${esc(s.nome)}</b><div class="mut">${s.inicio?`${fmtData(s.inicio)} a ${fmtData(s.fim)}`:'dias ainda não definidos'} · cobrar ${fmtData(s.cobrar)}</div></div>${s.cobrar?`<button class="btn sec sm" data-se="${esc(id)}">Editar dias</button>`:''}</div>
         ${Object.keys(g).sort().map(d => `<div class="item" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><div style="flex:1;min-width:140px"><b>${fmtData(d)}</b> · ${g[d].length} pedido${g[d].length>1?'s':''}<div class="mut">${esc([...new Set(g[d].map(p=>p.vendedor))].join(', '))} · ${brl(g[d].reduce((a,p)=>a+(p.aReceber||0),0))}</div></div>
           <select data-ms="${esc(id)}|${d}" style="flex:1;min-width:160px">${opt(id)}</select><button class="btn sm" data-mv="${esc(id)}|${d}">Mover</button></div>`).join('') || '<p class="mut">Sem pedidos.</p>'}</div>`; }).join('');
   $('#s-semanas').onclick = async e => {
-    const mv = e.target.closest('[data-mv]'), se = e.target.closest('[data-se]');
+    const mv = e.target.closest('[data-mv]'), se = e.target.closest('[data-se]'), nv = e.target.closest('#wNova');
+    if (nv) { const d = (x, n) => { const t = new Date(x + 'T12:00'); t.setDate(t.getDate() + n); return t.toISOString().slice(0,10); };
+      const num = +((ultS?.nome||'').match(/\d+/)||[0])[0] + 1, hj = new Date(Date.now() - 3*36e5).toISOString().slice(0,10);
+      const ini = ultS?.fim ? d(ultS.fim, 1) : hj;
+      abrirModal(`<h3 style="margin-top:0">Nova semana</h3>${ultS?`<p class="mut">A ${esc(ultS.nome)} vai até ${fmtData(ultS.fim||'')}. Para encerrar antes, edite os dias dela primeiro.</p>`:''}<label>Nome</label><input id="wN" value="Semana ${num||1}">
+        <div class="kpis" style="margin:8px 0"><div><label>Primeiro dia</label><input id="wI" type="date" value="${ini}"></div><div><label>Último dia</label><input id="wF" type="date" value="${d(ini,6)}"></div></div>
+        <label>Data de cobrança</label><input id="wC" type="date" value="${ultS?.cobrar ? d(ultS.cobrar,7) : ''}">
+        <div class="btns"><button class="btn sm" id="wOk">Criar semana</button><button class="btn sec sm" onclick="document.getElementById('modal').classList.remove('on')">Cancelar</button></div>`);
+      $('#wOk').onclick = async () => { const inicio = $('#wI').value, fim = $('#wF').value, cobrar = $('#wC').value, nome = $('#wN').value.trim();
+        if (!nome || !inicio || !fim || fim < inicio || !cobrar) { toast('Confira o nome, os dias e a cobrança.'); return; }
+        const bate = sem.find(x => x.inicio && x.fim && x.inicio <= fim && x.fim >= inicio); if (bate) { toast(`Esses dias já estão na ${bate.nome}. Edite os dias dela primeiro.`); return; }
+        const agora = new Date().toISOString(), id = 'w' + Date.now().toString(36);
+        try { await gravar([{tipo:'semana', id, alterado:agora, dados:{id, nome, inicio, fim, cobrar, alterado:agora}}]); $('#modal').classList.remove('on'); toast(nome + ' criada'); render(); } catch(err){ toast('Não consegui criar.'); } };
+      return; }
     if (mv) { const [de, d] = mv.dataset.mv.split('|'), para = $(`[data-ms="${mv.dataset.mv}"]`).value; if (para === de) { toast('Escolha outra semana.'); return; }
       const alvo = sem.find(s => s.id === para), ps = (grupos[de]||{})[d] || [], agora = new Date().toISOString();
       if (!confirm(`Mover ${ps.length} pedido(s) de ${fmtData(d)} para a ${alvo.nome}?`)) return;
